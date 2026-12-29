@@ -84,30 +84,76 @@ class TransactionRepository(private val db: AppDatabase) {
 
     suspend fun delete(id: Long) = dao.delete(id)
 
-    /** Confirm a captured transaction; if a category was set on a merchant, remember it for next time. */
-    suspend fun confirm(tx: TransactionEntity) {
+    /**
+     * Confirm a captured transaction; if a category was set on a merchant, remember it for next time.
+     * [autoConfirm]: your answer to "auto-confirm this merchant next time" (null = leave it as it was).
+     */
+    suspend fun confirm(tx: TransactionEntity, autoConfirm: Boolean? = null) {
         dao.update(tx.copy(status = TxStatus.CONFIRMED))
-        learn(tx)
+        learn(tx, autoConfirm)
     }
 
     suspend fun confirmAll(ids: List<Long>) {
         if (ids.isNotEmpty()) dao.confirm(ids)
     }
 
-    suspend fun learn(tx: TransactionEntity) {
-        val key = tx.merchant?.let(MerchantKey::of) ?: return
+    /**
+     * Remembers the merchant's category. Auto-confirm stays on only while the category stays the same: pick a different
+     * category and the merchant goes back to review until you say yes again.
+     */
+    suspend fun learn(tx: TransactionEntity, autoConfirm: Boolean? = null) {
+        val key = tx.merchant?.let(MerchantKey::of)?.takeIf { it.isNotEmpty() } ?: return
         val cat = tx.categoryId ?: return
-        rules.put(MerchantRuleEntity(key, cat))
+        val existing = rules.get(key)
+        val keep = existing != null && existing.categoryId == cat && existing.autoConfirm
+        rules.put(MerchantRuleEntity(key, cat, autoConfirm = autoConfirm ?: keep))
     }
 
     suspend fun merchantRules(): Map<String, Long> = rules.all().associate { it.merchantKey to it.categoryId }
 
+    fun observeMerchantRules() = rules.observeAll()
+    fun observeAutoMerchants() = rules.observeAutoKeys()
+    suspend fun setMerchantAutoConfirm(key: String, on: Boolean) = rules.setAutoConfirm(key, on)
+    suspend fun forgetMerchant(key: String) = rules.delete(key)
+
     /** Everything the category guesser uses: your corrections, your own words and the built-in list. Load once per batch. */
     suspend fun categoryHints(): CategoryHints {
-        val builtinIds = db.categoryDao().observeAll().first()
+        val categories = db.categoryDao().observeAll().first()
+        val builtinIds = categories
             .filter { !it.archived && it.builtinKey != null }
             .associate { it.builtinKey!! to it.id }
-        return CategoryHints(merchantRules(), db.keywordRuleDao().active().map { it.toRule() }, builtinIds)
+        val types = categories.associate { it.id to if (it.type == CategoryType.INCOME) TxType.INCOME else TxType.EXPENSE }
+        val all = rules.all()
+        return CategoryHints(
+            all.associate { it.merchantKey to it.categoryId },
+            db.keywordRuleDao().active().map { it.toRule() },
+            builtinIds,
+            types,
+            autoKeys = all.filter { it.autoConfirm }.map { it.merchantKey }.toSet(),
+        )
+    }
+
+    /**
+     * One-time upgrade of the merchant memory: re-keys old rules with the current [MerchantKey] (which now drops
+     * reference numbers) and adds a rule for every merchant you already confirmed but that has none yet, using the
+     * category of its latest entry.
+     */
+    suspend fun rebuildMerchantRules() = db.withTransaction {
+        val existing = rules.all()
+        existing.sortedBy { it.updatedAt }.forEach { rule ->
+            val key = MerchantKey.of(rule.merchantKey)
+            if (key != rule.merchantKey) {
+                rules.delete(rule.merchantKey)
+                rules.put(rule.copy(merchantKey = key))
+            }
+        }
+        val known = rules.all().map { it.merchantKey }.toSet()
+        val fromHistory = LinkedHashMap<String, Long>()
+        dao.confirmedWithMerchant().forEach { tx -> // oldest first, so the latest entry wins
+            val key = tx.merchant?.let(MerchantKey::of)?.takeIf { it.isNotEmpty() } ?: return@forEach
+            tx.categoryId?.let { fromHistory[key] = it }
+        }
+        fromHistory.filterKeys { it !in known }.forEach { (key, cat) -> rules.put(MerchantRuleEntity(key, cat)) }
     }
 
     fun observeCategoryTotals(type: TxType, range: DateRange): Flow<List<CategoryTotal>> =

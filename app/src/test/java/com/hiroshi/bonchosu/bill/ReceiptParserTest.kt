@@ -12,6 +12,29 @@ class ReceiptParserTest {
     private fun parse(vararg lines: String) = ReceiptParser.parse(lines.toList())
 
     @Test
+    fun `rounding down keeps its minus sign`() {
+        val r = parse(
+            "BAKMI JAYA SENOPATI",
+            "28/12/2026 19:42",
+            "2 x Bakmi Ayam 96.000",
+            "3 x Es Teh Manis 36.000",
+            "1 x Pangsit Goreng 28.000",
+            "Subtotal 160.000",
+            "Service 5% 8.000",
+            "PB1 10% 16.800",
+            "Diskon Promo -20.000",
+            "Pembulatan -800",
+            "TOTAL 164.000",
+            "Tunai 200.000",
+        )
+        assertEquals(listOf(8_000L, 16_800L, -20_000L, -800L), r.charges.map { it.amount })
+        assertEquals(164_000L, r.printedTotal)
+        assertEquals(164_000L, r.items.sumOf { it.lineTotal } + r.charges.sumOf { it.amount })
+        // Rounding up stays positive.
+        assertEquals(200L, parse("Kopi 24.800", "Pembulatan 200", "TOTAL 25.000").charges.single().amount)
+    }
+
+    @Test
     fun `typical restaurant receipt`() {
         val r = parse(
             "WARUNG SENJA",

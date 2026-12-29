@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Konfirmasi otomatis per merchant -->
+    <string name="auto_tick">Lain kali langsung konfirmasi %1$s sebagai %2$s</string>
+    <string name="merchants_title">Merchant tersimpan</string>
+    <string name="merchants_hint">Pilih merchant yang nggak perlu dicek lagi</string>
+    <string name="merchants_intro">Semua merchant yang pernah kamu konfirmasi kategorinya diingat. Cuma yang dinyalakan di sini yang langsung terkonfirmasi; sisanya tetap masuk daftar cek, sudah dengan kategori. Ganti kategori merchant akan mematikannya sampai kamu setujui lagi.</string>
+    <string name="merchants_empty">Belum ada merchant. Konfirmasi satu transaksi tercatat, nanti muncul di sini.</string>
+    <string name="merchants_auto">otomatis dikonfirmasi</string>
+    <string name="merchants_ask">tanya dulu</string>
+    <string name="merchants_forget">Lupakan merchant</string>
+
+    <!-- Ukuran Beranda -->
+    <string name="home_size">Ukuran Beranda</string>
+    <string name="home_size_hint">Khusus layar Beranda, di atas ukuran aplikasi di Tampilan.</string>
+    <string name="size_larger">Lebih besar</string>
+
+    <!-- Penyedia AI -->
+    <string name="ai_provider">Penyedia</string>
+    <string name="ai_provider_claude">Claude · Anthropic</string>
+    <string name="ai_provider_gemini">Gemini · Google</string>
+    <string name="ai_gemini_privacy">Perhatian: di Gemini versi gratis, Google boleh memakai data yang kamu kirim untuk meningkatkan produknya, dan bisa dibaca orang. Untuk data bank, pakai key dari project Google Cloud berbayar, yang menurut Google tidak dipakai begitu.</string>
+    <string name="ai_key_hint_gemini">Buat di aistudio.google.com → Get API key. Tiap penyedia punya key sendiri.</string>
+    <string name="ai_model_gemini_pro">Gemini 4 Carbon · paling pintar</string>
+    <string name="ai_model_gemini_lite">Gemini 3.5 Flash-Lite · paling murah</string>
+    <string name="ai_model_hint_gemini">Ditagih ke akun Google kamu sesuai harga Google saat ini. Flash-Lite sudah cukup untuk memilah kategori.</string>
+    <!-- Tanya di app Claude -->
+    <string name="insights_ask_claude">Tanya Claude 💬</string>
+    <string name="insights_ask_gemini">Tanya Gemini ✨</string>
+    <string name="insights_ask_claude_hint">Pakai app Claude atau Gemini (dan langganannya), tanpa API key atau kredit. Dibuka dengan angka bulan yang dipilih sebagai file CSV plus brief singkat, siap dikirim; jawabannya ada di app itu.</string>
+    <!-- Kuota (Gemini) -->
+    <string name="ai_outcome_no_quota">Key ini nggak punya kuota lagi untuk model ini. Di Gemini gratis, model paling pintar sering nggak dapat kuota sama sekali: ganti ke Gemini 3.5 Flash-Lite di Pengaturan → Asisten AI, tunggu kuota reset harian, atau aktifkan billing.</string>
+    <string name="ai_key_no_quota">Key tersimpan, tapi nggak ada kuota untuk model ini. Coba Gemini 3.5 Flash-Lite, atau aktifkan billing untuk key-nya.</string>
+    <!-- Sibuk vs offline -->
+    <string name="ai_outcome_busy">AI-nya lagi penuh (sering terjadi di jam sibuk, apalagi versi gratis). Udah dicoba 3x; tunggu semenit lalu tap lagi, atau tanya Claude atau Gemini di app-nya.</string>
+    <string name="ai_outcome_offline">Kamu lagi offline. Sambungkan internet lalu tap lagi.</string>
+    <string name="insights_paste_message">Pesan sudah disalin: tap kolom chat lalu tempel, terus kirim.</string>
+    <!-- Split bill: baca struk dengan AI -->
+    <string name="bill_read_by_ai">✨ Dibaca asisten AI dari foto. Tetap cek nama dan harga sebelum dibagi.</string>
+    <string name="bill_read_by_phone_ai_failed">Hanya dibaca di HP. AI: %1$s</string>
+    <string name="bill_read_by_phone_better">Hasil baca di HP lebih cocok dengan total di struk dibanding hasil AI, jadi itu yang ditampilkan.</string>
+    <string name="ai_receipts">Baca struk split bill dengan AI</string>
+    <string name="ai_receipts_hint">Mengirim foto struk dan teks OCR-nya, supaya item, pajak, servis dan diskon lebih akurat. Mati: hanya dibaca di HP.</string>
+    <string name="bill_receipt_intro_ai">Scan struk atau ketik pesanannya. Dengan asisten AI menyala, foto dan teksnya dikirim ke penyedia AI kamu supaya item, pajak dan biaya terbaca lebih akurat; foto dihapus dari HP ini setelah dibaca.</string>
+    <string name="ai_outcome_secure_connection">Koneksi aman gagal dibuat. Ada yang menyadap HTTPS di jaringan ini (antivirus, VPN atau proxy kantor). Coba jaringan lain.</string>
+</resources>

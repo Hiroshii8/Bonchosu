@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setAutoSave(enabled: Boolean) = viewModelScope.launch { c.settings.setAutoSaveConfident(enabled) }
+    fun setAutoKnown(enabled: Boolean) = viewModelScope.launch { c.settings.setAutoConfirmKnownMerchants(enabled) }
     fun setHideBalances(enabled: Boolean) = viewModelScope.launch { c.settings.setHideBalances(enabled) }
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { c.settings.setTheme(mode) }
     fun setBudgetAlerts(enabled: Boolean) = viewModelScope.launch {
@@ -216,6 +218,8 @@ fun SettingsScreen(nav: NavController) {
                     HorizontalDivider(color = Brand.Border)
                     NavRow(stringResource(R.string.statement_title)) { nav.navigate(Routes.STATEMENT_IMPORT) }
                     HorizontalDivider(color = Brand.Border)
+                    NavRow(stringResource(R.string.xl_title)) { nav.navigate(Routes.EXCEL) }
+                    HorizontalDivider(color = Brand.Border)
                     NavRow(stringResource(R.string.receipts_title)) { nav.navigate(Routes.RECEIPT_SCAN) }
                     HorizontalDivider(color = Brand.Border)
                     NavRow(stringResource(R.string.customize_home)) { nav.navigate(Routes.HOME_CUSTOMIZE) }
@@ -225,6 +229,13 @@ fun SettingsScreen(nav: NavController) {
             }
 
             item { Header(stringResource(R.string.labs), Icons.Default.Science) }
+            item {
+                SectionCard {
+                    NavRow(stringResource(R.string.ai_title), stringResource(R.string.ai_settings_hint)) { nav.navigate(Routes.AI_SETTINGS) }
+                    HorizontalDivider(color = Brand.Border)
+                    NavRow(stringResource(R.string.insights_title), stringResource(R.string.insights_home_hint)) { nav.navigate(Routes.INSIGHTS) }
+                }
+            }
             item {
                 SectionCard {
                     SwitchRow(stringResource(R.string.flag_auto_capture), stringResource(R.string.flag_auto_capture_hint), s.autoCaptureEnabled) { on ->
@@ -248,8 +259,11 @@ fun SettingsScreen(nav: NavController) {
                             }
                             if (!granted) TextButton(onClick = { nav.navigate(Routes.CAPTURE_SETUP) }) { Text(stringResource(R.string.grant)) }
                         }
+                        SwitchRow(stringResource(R.string.auto_known), stringResource(R.string.auto_known_hint), s.autoConfirmKnownMerchants) { vm.setAutoKnown(it) }
+                        NavRow(stringResource(R.string.merchants_title), stringResource(R.string.merchants_hint)) { nav.navigate(Routes.MERCHANT_RULES) }
                         SwitchRow(stringResource(R.string.auto_save), stringResource(R.string.auto_save_hint), s.autoSaveConfident) { vm.setAutoSave(it) }
                         NavRow(stringResource(R.string.review_inbox_n, pending)) { nav.navigate(Routes.REVIEW) }
+                        NavRow(stringResource(R.string.check_title), stringResource(R.string.check_subtitle)) { nav.navigate(Routes.CAPTURE_CHECK) }
                         NavRow(
                             s.captureApps?.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.capture_apps_n, it.size) }
                                 ?: stringResource(R.string.capture_apps_choose)
@@ -304,10 +318,31 @@ private fun NavRow(title: String, subtitle: String? = null, onClick: () -> Unit)
 fun CaptureSetupScreen(nav: NavController) {
     val c = appContainer()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(c.captureController.isAccessGranted()) }
     LifecycleResumeEffect(Unit) {
         granted = c.captureController.isAccessGranted()
         onPauseOrDispose { }
+    }
+    // Turning the feature on enables the listener: until then Android doesn't even list the app under notification access.
+    val turnOnAndAsk: () -> Unit = {
+        scope.launch {
+            c.settings.setAutoCapture(true)
+            c.captureController.applyFlag(true)
+            context.startActivity(c.captureController.accessSettingsIntent())
+        }
+    }
+    // Nothing is read until apps are picked, so finishing set-up leads there when none are.
+    val finish: () -> Unit = {
+        scope.launch {
+            c.settings.setAutoCapture(true)
+            c.captureController.applyFlag(true)
+            if (c.settings.current().captureApps.isNullOrEmpty()) {
+                nav.navigate(Routes.CAPTURE_APPS) { popUpTo(Routes.CAPTURE_SETUP) { inclusive = true } }
+            } else {
+                nav.popBackStack()
+            }
+        }
     }
 
     ScreenScaffold(title = "", onBack = { nav.popBackStack() }) { padding ->
@@ -344,14 +379,16 @@ fun CaptureSetupScreen(nav: NavController) {
                 Surface(color = Brand.AccentSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.setup_done), color = Brand.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(14.dp))
                 }
-                Button(onClick = { nav.popBackStack() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
                     Text(stringResource(R.string.done))
                 }
             } else {
                 Button(
-                    onClick = { context.startActivity(c.captureController.accessSettingsIntent()) },
+                    onClick = turnOnAndAsk,
                     modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
                 ) { Text(stringResource(R.string.allow_access)) }
+                // Phones only let apps installed from a store read notifications straight away.
+                Text(stringResource(R.string.setup_restricted_hint), fontSize = 13.sp, color = Brand.Muted)
                 OutlinedButton(onClick = { nav.popBackStack() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.not_now)) }
             }
             Box(Modifier.height(8.dp))

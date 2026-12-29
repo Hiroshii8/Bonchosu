@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Receipt photos: taken by the camera app, read by OCR, then deleted. -->
+<!--
+  Receipt photos: taken by the camera app, read by OCR, then deleted.
+  AI share files: the brief and the month's CSV handed to the Claude or Gemini app; replaced on every share.
+-->
 <paths>
     <cache-path name="receipts" path="receipts/" />
+    <cache-path name="ai_share" path="ai-share/" />
 </paths>

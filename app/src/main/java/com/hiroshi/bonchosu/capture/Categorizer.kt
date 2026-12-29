@@ -31,29 +31,53 @@ object Keywords {
         keyword.isNotEmpty() && Regex("""(?<![\p{L}\p{N}])${Regex.escape(keyword)}(?![\p{L}\p{N}])""").containsMatchIn(lowerText)
 }
 
+/**
+ * A guess for one transaction. [learned] = it came from a merchant you confirmed before. [autoConfirm] = and you
+ * also said yes to auto-confirming that merchant: the only kind of guess that may skip review on its own.
+ */
+data class Hint(val categoryId: Long?, val sure: Boolean, val learned: Boolean = false, val autoConfirm: Boolean = false)
+
 /** What the guesser knows, loaded once per batch of transactions. */
 class CategoryHints(
     private val learned: Map<String, Long>,
     private val keywords: List<KeywordRule>,
     /** Built-in key → category id, for categories you haven't hidden. */
     private val builtinIds: Map<String, Long>,
+    /** Category id → its side, so a remembered expense category is never put on an income (a refund, say). */
+    private val categoryTypes: Map<Long, TxType> = emptyMap(),
+    /** Merchant keys you marked "auto-confirm next time". */
+    private val autoKeys: Set<String> = emptySet(),
 ) {
     /** The category to use (null = none fits) and whether it's sure enough to save without review. */
-    fun guess(type: TxType, merchant: String?, rawText: String): Pair<Long?, Boolean> {
+    fun guess(type: TxType, merchant: String?, rawText: String): Pair<Long?, Boolean> =
+        hint(type, merchant, rawText).let { it.categoryId to it.sure }
+
+    fun hint(type: TxType, merchant: String?, rawText: String): Hint {
         val text = listOfNotNull(merchant, rawText).joinToString(" ")
-        return when (val g = Categorizer.guess(type, merchant?.let(MerchantKey::of), text, learned, keywords)) {
-            is CategoryGuess.Learned -> g.categoryId to true
-            is CategoryGuess.Custom -> g.categoryId to true
-            is CategoryGuess.Builtin -> builtinIds[g.key].let { it to (it != null) }
-            CategoryGuess.Unknown -> null to false
+        val key = merchant?.let(MerchantKey::of)
+        // A remembered category only counts on its own side; otherwise fall through to the word lists.
+        val usable = key?.let { learned[it] }?.takeIf { id -> categoryTypes[id].let { it == null || it == type } }
+        val learnedHere = if (usable != null) learned else emptyMap()
+        return when (val g = Categorizer.guess(type, key, text, learnedHere, keywords)) {
+            is CategoryGuess.Learned -> Hint(g.categoryId, sure = true, learned = true, autoConfirm = key in autoKeys)
+            is CategoryGuess.Custom -> Hint(g.categoryId, sure = true)
+            is CategoryGuess.Builtin -> builtinIds[g.key].let { Hint(it, sure = it != null) }
+            CategoryGuess.Unknown -> Hint(null, sure = false)
         }
     }
 }
 
 object MerchantKey {
-    /** Normalised merchant used as the learning key: "KOPI SENJA  " → "kopi senja". */
-    fun of(merchant: String): String =
-        merchant.lowercase().replace(Regex("""[^a-z0-9 ]"""), " ").replace(Regex("""\s+"""), " ").trim()
+    /**
+     * Normalised merchant used as the learning key: "KOPI SENJA  " → "kopi senja".
+     * Reference numbers and store codes are dropped, so "GOFOOD*KOPI KENANGAN 8812" and "… 9930" are one merchant:
+     * a word goes when it has 3+ digits ("t123", "8812") or is a number of 2+ digits. Single digits stay ("7 eleven").
+     */
+    fun of(merchant: String): String {
+        val words = merchant.lowercase().replace(Regex("""[^a-z0-9 ]"""), " ").split(' ').filter { it.isNotEmpty() }
+        val kept = words.filterNot { w -> w.count(Char::isDigit) >= 3 || (w.length >= 2 && w.all(Char::isDigit)) }
+        return (kept.ifEmpty { words }).joinToString(" ")
+    }
 
     /** Display form: "KOPI SENJA" → "Kopi Senja"; mixed-case names are left alone. */
     fun pretty(raw: String): String {

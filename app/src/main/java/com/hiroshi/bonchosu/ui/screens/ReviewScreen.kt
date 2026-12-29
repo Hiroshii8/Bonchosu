@@ -59,20 +59,56 @@ import com.hiroshi.bonchosu.ui.components.appContainer
 import com.hiroshi.bonchosu.ui.components.formatDate
 import com.hiroshi.bonchosu.ui.components.signedAmount
 import com.hiroshi.bonchosu.core.Periods
+import com.hiroshi.bonchosu.ai.AiOutcome
+import com.hiroshi.bonchosu.ai.Confidence
+import com.hiroshi.bonchosu.data.db.AiNoteRow
+import com.hiroshi.bonchosu.ui.theme.Brand
+import androidx.compose.material3.Checkbox
+import com.hiroshi.bonchosu.capture.MerchantKey
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class ReviewViewModel(private val c: AppContainer) : ViewModel() {
     val pending = c.transactions.observePending()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** What the AI check said, by transaction id. */
+    val aiNotes = c.db.aiDao().observeNotes().map { notes -> notes.associateBy { it.txId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val unchecked = c.db.aiDao().observeUncheckedCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val aiEnabled = c.settings.settings.map { it.aiEnabled }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val checking = MutableStateFlow(false)
+    val checkOutcome = MutableStateFlow<AiOutcome?>(null)
+
+    fun checkNow() {
+        checking.value = true
+        checkOutcome.value = null
+        viewModelScope.launch {
+            checkOutcome.value = runCatching { c.aiCheck.run() }.getOrElse { com.hiroshi.bonchosu.ai.AiLog.w("check crashed", it); AiOutcome.FAILED }
+            checking.value = false
+        }
+    }
+
     fun setCategory(txId: Long, categoryId: Long) = viewModelScope.launch {
         c.transactions.get(txId)?.let { c.transactions.save(it.copy(categoryId = categoryId)) }
     }
 
+    /** Merchant keys already set to auto-confirm, and whether "auto-confirm repeat merchants" is on at all. */
+    val autoMerchants = c.transactions.observeAutoMerchants().map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val autoKnownOn = c.settings.settings.map { it.autoConfirmKnownMerchants }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** Your "auto-confirm this merchant next time" ticks, by transaction id, until you confirm. */
+    val autoTicks = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    fun setAutoTick(txId: Long, on: Boolean) = autoTicks.update { it + (txId to on) }
+
     fun confirm(txId: Long) = viewModelScope.launch {
-        c.transactions.get(txId)?.let { c.transactions.confirm(it) }
+        c.transactions.get(txId)?.let { c.transactions.confirm(it, autoTicks.value[txId]) }
     }
 
     fun ignore(txId: Long) = viewModelScope.launch { c.transactions.delete(txId) }
@@ -80,7 +116,7 @@ class ReviewViewModel(private val c: AppContainer) : ViewModel() {
     /** Confirms every capture that already has a category. */
     fun confirmReady() = viewModelScope.launch {
         pending.value.filter { it.categoryId != null && it.type != TxType.TRANSFER }.forEach { row ->
-            c.transactions.get(row.id)?.let { c.transactions.confirm(it) }
+            c.transactions.get(row.id)?.let { c.transactions.confirm(it, autoTicks.value[row.id]) }
         }
     }
 }
@@ -92,6 +128,14 @@ fun ReviewScreen(nav: NavController) {
     val rows by vm.pending.collectAsStateWithLifecycle()
     val categories by rememberCategories(c)
     val ready = rows.count { it.categoryId != null && it.type != TxType.TRANSFER }
+    val notes by vm.aiNotes.collectAsStateWithLifecycle()
+    val unchecked by vm.unchecked.collectAsStateWithLifecycle()
+    val aiOn by vm.aiEnabled.collectAsStateWithLifecycle()
+    val checking by vm.checking.collectAsStateWithLifecycle()
+    val outcome by vm.checkOutcome.collectAsStateWithLifecycle()
+    val autoMerchants by vm.autoMerchants.collectAsStateWithLifecycle()
+    val autoKnownOn by vm.autoKnownOn.collectAsStateWithLifecycle()
+    val ticks by vm.autoTicks.collectAsStateWithLifecycle()
 
     ScreenScaffold(title = stringResource(R.string.review_title), onBack = { nav.popBackStack() }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -103,10 +147,26 @@ fun ReviewScreen(nav: NavController) {
                 item {
                     Text(stringResource(R.string.review_intro), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
+                if (aiOn && (unchecked > 0 || checking || outcome != null)) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (unchecked > 0 || checking) {
+                            OutlinedButton(onClick = vm::checkNow, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (checking) stringResource(R.string.ai_checking) else pluralStringResource(R.plurals.ai_check_now, unchecked, unchecked))
+                            }
+                        }
+                        outcome?.let { Text(stringResource(aiOutcomeText(it)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
                 if (rows.isEmpty()) item { EmptyState(stringResource(R.string.all_caught_up)) }
                 items(rows, key = { it.id }) { row ->
                     ReviewCard(
                         row = row,
+                        note = notes[row.id],
+                        // Offered only for a named merchant with a category that isn't auto-confirmed yet.
+                        autoTick = if (autoKnownOn && row.type != TxType.TRANSFER && row.categoryId != null &&
+                            row.merchant != null && MerchantKey.of(row.merchant) !in autoMerchants
+                        ) ticks[row.id] ?: false else null,
+                        onAutoTick = { vm.setAutoTick(row.id, it) },
                         categories = categories.filter {
                             !it.archived && it.type == (if (row.type == TxType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE)
                         },
@@ -131,6 +191,10 @@ fun ReviewScreen(nav: NavController) {
 @Composable
 private fun ReviewCard(
     row: TransactionRow,
+    note: AiNoteRow?,
+    /** Null = don't offer the "auto-confirm next time" tick. */
+    autoTick: Boolean?,
+    onAutoTick: (Boolean) -> Unit,
     categories: List<CategoryEntity>,
     onCategory: (CategoryEntity) -> Unit,
     onConfirm: () -> Unit,
@@ -149,10 +213,23 @@ private fun ReviewCard(
             )
             Text(signedAmount(row.type, row.amount), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = amountColor(row.type))
         }
+        if (note != null) AiNote(note)
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CategoryPicker(row, categories, onCategory, Modifier.weight(1f))
             OutlinedIconButton(onClick = onIgnore) { Icon(Icons.Default.Close, stringResource(R.string.ignore)) }
+        }
+        if (autoTick != null) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onAutoTick(!autoTick) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = autoTick, onCheckedChange = onAutoTick)
+                Text(
+                    stringResource(R.string.auto_tick, row.merchant.orEmpty(), categoryLabel(row.categoryName, row.categoryKey)),
+                    fontSize = 13.sp, modifier = Modifier.weight(1f),
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.edit_or_transfer)) }
@@ -161,6 +238,24 @@ private fun ReviewCard(
             }
         }
     }
+}
+
+/** "✨ AI: Food & Drink · sure — Coffee shop chain". */
+@Composable
+private fun AiNote(note: AiNoteRow) {
+    val confidence = stringResource(
+        when (note.confidence) {
+            Confidence.HIGH.name -> R.string.ai_conf_high
+            Confidence.MEDIUM.name -> R.string.ai_conf_medium
+            else -> R.string.ai_conf_low
+        }
+    )
+    val head = if (note.categoryId == null) stringResource(R.string.ai_note_none, confidence)
+    else stringResource(R.string.ai_note, categoryLabel(note.categoryName, note.categoryKey), confidence)
+    Text(
+        "✨ " + head + if (note.reason.isNotEmpty()) " — " + note.reason else "",
+        fontSize = 12.sp, color = Brand.Accent, fontWeight = FontWeight.SemiBold,
+    )
 }
 
 @Composable

@@ -139,6 +139,16 @@ interface TransactionDao {
     @Query("UPDATE transactions SET status = 'CONFIRMED' WHERE id IN (:ids)")
     suspend fun confirm(ids: List<Long>)
 
+    /** Confirmed entries that name a merchant and have a category, oldest first (for rebuilding merchant memory). */
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE status = 'CONFIRMED' AND merchant IS NOT NULL AND categoryId IS NOT NULL AND type != 'TRANSFER'
+        ORDER BY occurredAt, id
+        """
+    )
+    suspend fun confirmedWithMerchant(): List<TransactionEntity>
+
     /** Duplicate guard for captures: same wallet, type and amount within a time window. */
     @Query(
         """
@@ -232,6 +242,27 @@ interface MerchantRuleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(rule: MerchantRuleEntity)
+
+    @Query("DELETE FROM merchant_rules WHERE merchantKey = :key")
+    suspend fun delete(key: String)
+
+    @Query("SELECT * FROM merchant_rules WHERE merchantKey = :key")
+    suspend fun get(key: String): MerchantRuleEntity?
+
+    @Query("UPDATE merchant_rules SET autoConfirm = :on WHERE merchantKey = :key")
+    suspend fun setAutoConfirm(key: String, on: Boolean)
+
+    @Query("SELECT merchantKey FROM merchant_rules WHERE autoConfirm = 1")
+    fun observeAutoKeys(): Flow<List<String>>
+
+    @Query(
+        """
+        SELECT r.merchantKey, r.categoryId, r.autoConfirm, c.name AS categoryName, c.builtinKey AS categoryKey
+        FROM merchant_rules r LEFT JOIN categories c ON c.id = r.categoryId
+        ORDER BY r.autoConfirm DESC, r.merchantKey
+        """
+    )
+    fun observeAll(): Flow<List<MerchantRuleRow>>
 }
 
 @Dao
@@ -341,4 +372,48 @@ abstract class AtomicDao {
         insertTx(tx)
         upsertRule(advanced)
     }
+}
+
+@Dao
+interface AiDao {
+    /** Review items the AI hasn't looked at yet (transfers are left to you). */
+    @Query(
+        """
+        SELECT t.* FROM transactions t
+        WHERE t.status = 'PENDING_REVIEW' AND t.type != 'TRANSFER'
+          AND NOT EXISTS (SELECT 1 FROM ai_reviews r WHERE r.txId = t.id)
+        ORDER BY t.occurredAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun unchecked(limit: Int): List<TransactionEntity>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM transactions t
+        WHERE t.status = 'PENDING_REVIEW' AND t.type != 'TRANSFER'
+          AND NOT EXISTS (SELECT 1 FROM ai_reviews r WHERE r.txId = t.id)
+        """
+    )
+    fun observeUncheckedCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putReviews(reviews: List<AiReviewEntity>)
+
+    @Query(
+        """
+        SELECT r.txId, r.categoryId, r.confidence, r.reason, c.name AS categoryName, c.builtinKey AS categoryKey
+        FROM ai_reviews r
+        JOIN transactions t ON t.id = r.txId
+        LEFT JOIN categories c ON c.id = r.categoryId
+        WHERE t.status = 'PENDING_REVIEW'
+        """
+    )
+    fun observeNotes(): Flow<List<AiNoteRow>>
+
+    @Query("SELECT * FROM ai_insights WHERE month = :month")
+    fun observeInsight(month: String): Flow<AiInsightEntity?>
+
+    @Upsert
+    suspend fun putInsight(insight: AiInsightEntity)
 }

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Layar impor / ekspor Excel -->
+    <string name="xl_title">Impor &amp; ekspor Excel</string>
+    <string name="xl_intro">Ketik catatan di spreadsheet lalu masukkan ke sini, atau keluarkan semuanya lengkap dengan ringkasan.</string>
+    <string name="xl_template_title">Template</string>
+    <string name="xl_template_hint">Sheet kosong dengan pilihan dompet dan kategori kamu. Isi di Excel, Google Sheets atau WPS, lalu impor di sini.</string>
+    <string name="xl_template_button">Ambil template</string>
+    <string name="xl_template_saved">Template tersimpan. Isi dulu, lalu impor di bawah.</string>
+    <string name="xl_import_title">Impor</string>
+    <string name="xl_import_hint">Catatan langsung tersimpan sebagai terkonfirmasi, karena kamu sendiri yang mengetik. Yang sudah tercatat (dompet, jenis dan jumlah sama di hari itu) dilewati.</string>
+    <string name="xl_import_button">Pilih file .xlsx</string>
+    <plurals name="xl_preview_ready">
+        <item quantity="other">%d catatan siap diimpor</item>
+    </plurals>
+    <plurals name="xl_preview_dupes">
+        <item quantity="other">%d sudah tercatat, akan dilewati</item>
+    </plurals>
+    <plurals name="xl_preview_problems">
+        <item quantity="other">%d baris perlu diperbaiki (tidak akan diimpor)</item>
+    </plurals>
+    <string name="xl_problem_line">Baris %1$d: %2$s</string>
+    <string name="xl_problem_bad_date">tanggal tidak dikenali (pakai 2026-12-29 atau 29/12/2026)</string>
+    <string name="xl_problem_bad_amount">jumlah kosong atau bukan angka</string>
+    <string name="xl_problem_unknown_type">jenis harus Pengeluaran, Pemasukan atau Transfer</string>
+    <string name="xl_problem_no_wallet">dompet kosong</string>
+    <string name="xl_problem_unknown_wallet">tidak ada dompet dengan nama itu</string>
+    <string name="xl_problem_no_to_wallet">transfer perlu Ke dompet</string>
+    <string name="xl_problem_same_wallet">transfer ke dompet yang sama</string>
+    <string name="xl_more_problems">…dan %d lagi</string>
+    <string name="xl_new_categories">Buat kategori baru</string>
+    <string name="xl_new_categories_hint">%1$s. Mati: catatan itu disimpan tanpa kategori.</string>
+    <plurals name="xl_import_confirm">
+        <item quantity="other">Impor %d catatan</item>
+    </plurals>
+    <plurals name="xl_import_done">
+        <item quantity="other">%d catatan berhasil diimpor</item>
+    </plurals>
+    <string name="xl_nothing_to_import">Tidak ada yang bisa diimpor dari file ini.</string>
+    <string name="xl_export_title">Ekspor</string>
+    <string name="xl_export_hint">Sheet Ringkasan (pemasukan, pengeluaran, selisih, rasio tabungan, per kategori, bulan dan dompet) plus semua catatan terkonfirmasi.</string>
+    <string name="xl_export_button">Ekspor ke Excel</string>
+    <string name="xl_range_this_month">Bulan ini</string>
+    <string name="xl_range_last_month">Bulan lalu</string>
+    <string name="xl_range_this_year">Tahun ini</string>
+    <string name="xl_range_all">Semua</string>
+    <plurals name="xl_export_done">
+        <item quantity="other">%d catatan berhasil diekspor</item>
+    </plurals>
+    <string name="xl_error_file">File ini tidak bisa dibaca. Simpan sebagai .xlsx (Excel workbook) lalu coba lagi.</string>
+    <string name="xl_error_no_sheet">Tidak ada sheet dengan kolom Tanggal dan Jumlah. Mulai dari template.</string>
+    <string name="xl_error_generic">Ada yang salah. Tidak ada yang diubah.</string>
+
+    <!-- Di dalam file spreadsheet -->
+    <string name="xl_sheet_transactions">Transaksi</string>
+    <string name="xl_sheet_summary">Ringkasan</string>
+    <string name="xl_sheet_lists">Daftar</string>
+    <string name="xl_sheet_howto">Cara mengisi</string>
+    <string name="xl_date">Tanggal</string>
+    <string name="xl_type">Jenis</string>
+    <string name="xl_amount">Jumlah</string>
+    <string name="xl_category">Kategori</string>
+    <string name="xl_wallet">Dompet</string>
+    <string name="xl_to_wallet">Ke dompet</string>
+    <string name="xl_merchant">Merchant</string>
+    <string name="xl_note">Catatan</string>
+    <string name="xl_example">Contoh baris</string>
+    <string name="xl_example_note">Es kopi susu</string>
+    <string-array name="xl_instructions">
+        <item>Satu catatan per baris di sheet Transaksi, mulai dari baris 2. Jangan ubah baris judul.</item>
+        <item>Tanggal: 2026-12-29 atau 29/12/2026 (hari dulu). Sel tanggal dari Excel juga bisa.</item>
+        <item>Jenis: Pengeluaran, Pemasukan atau Transfer. Kosong = Pengeluaran.</item>
+        <item>Jumlah: rupiah bulat, tanpa tanda minus (35000 atau Rp 35.000).</item>
+        <item>Kategori dan Dompet: pilih dari daftar. Kategori yang belum ada bisa dibuat saat impor.</item>
+        <item>Ke dompet: hanya untuk transfer.</item>
+        <item>Merchant dan Catatan boleh kosong. Merchant yang kamu isi akan diingat, jadi transaksi berikutnya dari merchant itu otomatis dapat kategori yang sama.</item>
+    </string-array>
+    <string name="xl_summary_title">Ringkasan Bonchosu</string>
+    <string name="xl_period">Periode</string>
+    <string name="xl_generated">Dibuat</string>
+    <string name="xl_income">Pemasukan</string>
+    <string name="xl_spent">Pengeluaran</string>
+    <string name="xl_net">Selisih</string>
+    <string name="xl_savings_rate">Rasio tabungan</string>
+    <string name="xl_count">Jumlah transaksi</string>
+    <string name="xl_spending_by_category">Pengeluaran per kategori</string>
+    <string name="xl_income_by_category">Pemasukan per kategori</string>
+    <string name="xl_share">Porsi</string>
+    <string name="xl_by_month">Per bulan</string>
+    <string name="xl_month">Bulan</string>
+    <string name="xl_by_wallet">Per dompet</string>
+    <string name="xl_money_in">Uang masuk</string>
+    <string name="xl_money_out">Uang keluar</string>
+    <string name="xl_in_reports">Masuk laporan</string>
+    <string name="xl_yes">Ya</string>
+    <string name="xl_no">Tidak</string>
+    <string name="xl_summary_note">Total tidak termasuk transfer dan catatan yang dikecualikan dari laporan.</string>
+</resources>

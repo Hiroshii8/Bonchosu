@@ -24,11 +24,17 @@ import com.hiroshi.bonchosu.R
         BillItemShareEntity::class,
         BillChargeEntity::class,
         KeywordRuleEntity::class,
+        AiReviewEntity::class,
+        AiInsightEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = true,
-    // 3 → 4 adds keyword_rules (your own category words).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // 3 → 4 adds keyword_rules (your own category words). 4 → 5 adds ai_reviews and ai_insights.
+    // 5 → 6 adds merchant_rules.autoConfirm (auto-confirm only merchants you said yes to).
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun walletDao(): WalletDao
@@ -40,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun keywordRuleDao(): KeywordRuleDao
     abstract fun atomicDao(): AtomicDao
     abstract fun billDao(): BillDao
+    abstract fun aiDao(): AiDao
 
     companion object {
         fun build(context: Context): AppDatabase =

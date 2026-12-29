@@ -204,12 +204,26 @@ data class RecurringEntity(
     val active: Boolean = true,
 )
 
-/** Learned merchant → category mapping, written when you confirm or fix a captured transaction. */
+/**
+ * Learned merchant → category mapping, written when you confirm or fix a captured transaction.
+ * [autoConfirm]: you said yes to "auto-confirm this merchant next time", so its payments skip review.
+ * Changing the merchant's category clears it, so a new category is never auto-confirmed without asking again.
+ */
 @Entity(tableName = "merchant_rules")
 data class MerchantRuleEntity(
     @PrimaryKey val merchantKey: String,
     val categoryId: Long,
     val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val autoConfirm: Boolean = false,
+)
+
+/** A remembered merchant with its category, for the "Remembered merchants" screen. */
+data class MerchantRuleRow(
+    val merchantKey: String,
+    val categoryId: Long,
+    val autoConfirm: Boolean,
+    val categoryName: String?,
+    @ColumnInfo(name = "categoryKey") val categoryKey: String?,
 )
 
 /**
@@ -279,4 +293,45 @@ data class MonthTotal(
     val month: String,
     val income: Long,
     val expense: Long,
+)
+
+/**
+ * What the AI check said about a captured transaction under review. One row per transaction, deleted with it.
+ * [categoryId] is the suggestion (null = none fits); [confidence] is HIGH, MEDIUM or LOW.
+ */
+@Entity(
+    tableName = "ai_reviews",
+    foreignKeys = [
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["txId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("categoryId")],
+)
+data class AiReviewEntity(
+    @PrimaryKey val txId: Long,
+    val categoryId: Long?,
+    val confidence: String,
+    val reason: String,
+    val model: String,
+    val checkedAt: Long = System.currentTimeMillis(),
+)
+
+/** A saved finance-insights result for one month ("2026-12"), as the JSON the model returned. */
+@Entity(tableName = "ai_insights")
+data class AiInsightEntity(
+    @PrimaryKey val month: String,
+    val json: String,
+    val model: String,
+    val language: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** A review row with its AI note, for the Review screen. */
+data class AiNoteRow(
+    val txId: Long,
+    val categoryId: Long?,
+    val confidence: String,
+    val reason: String,
+    val categoryName: String?,
+    @ColumnInfo(name = "categoryKey") val categoryKey: String?,
 )

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SouthWest
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -103,6 +104,13 @@ import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.data.settings.AppSettings
 import com.hiroshi.bonchosu.data.settings.HomeLayout
 import com.hiroshi.bonchosu.data.settings.HomeSection
+import com.hiroshi.bonchosu.data.settings.HomeSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.hiroshi.bonchosu.data.settings.SummaryFigure
 import com.hiroshi.bonchosu.ui.Routes
 import com.hiroshi.bonchosu.ui.components.BudgetBar
@@ -186,6 +194,9 @@ fun HomeScreen(nav: NavController) {
     val vm: HomeViewModel = viewModel { HomeViewModel(c) }
     val s by vm.state.collectAsStateWithLifecycle()
 
+    // Home size (Customise Home) scales just this screen, on top of the app size.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density * s.settings.homeSize.scale, density.fontScale)) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
@@ -198,6 +209,9 @@ fun HomeScreen(nav: NavController) {
             when (section) {
                 HomeSection.REVIEW -> if (s.pendingCount > 0) item(key = section) { ReviewBanner(s.pendingCount) { nav.navigate(Routes.REVIEW) } }
                 HomeSection.BUDGETS -> item(key = section) { BudgetCard(s, nav) }
+                HomeSection.INSIGHTS -> item(key = section) {
+                    ShortcutCard(Icons.Outlined.AutoAwesome, stringResource(R.string.insights_title), stringResource(R.string.insights_home_hint)) { nav.navigate(Routes.INSIGHTS) }
+                }
                 HomeSection.QUICK_ACTIONS -> item(key = section) { QuickActions(s.settings.autoCaptureEnabled, nav) }
                 HomeSection.RECENT -> item(key = section) { Recent(s, nav) }
                 HomeSection.SPLIT_BILL -> item(key = section) {
@@ -219,6 +233,7 @@ fun HomeScreen(nav: NavController) {
                 Text(stringResource(R.string.customize_home))
             }
         }
+    }
     }
 }
 
@@ -388,7 +403,7 @@ private fun QuickActions(autoCapture: Boolean, nav: NavController) {
         QuickAction(Icons.Outlined.Edit, AnnotatedString(stringResource(R.string.quick_add)), Modifier.weight(1f)) { nav.navigate(Routes.tx()) }
         QuickAction(Icons.Outlined.DocumentScanner, AnnotatedString(stringResource(R.string.quick_scan)), Modifier.weight(1f)) { nav.navigate(Routes.RECEIPT_SCAN) }
         QuickAction(Icons.Outlined.Bolt, auto, Modifier.weight(1f)) {
-            nav.navigate(if (autoCapture) Routes.CAPTURE_APPS else Routes.CAPTURE_SETUP)
+            nav.navigate(if (autoCapture) Routes.CAPTURE_CHECK else Routes.CAPTURE_SETUP)
         }
     }
 }
@@ -479,6 +494,8 @@ class HomeCustomizeViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setHomeLayout(change(c.settings.current().home))
     }
 
+    fun setSize(size: HomeSize) = viewModelScope.launch { c.settings.setHomeSize(size) }
+
     fun setVisible(section: HomeSection, visible: Boolean) = layout { l -> l.copy(hidden = if (visible) l.hidden - section else l.hidden + section) }
 
     fun move(section: HomeSection, by: Int) = layout { l ->
@@ -508,6 +525,16 @@ fun HomeCustomizeScreen(nav: NavController) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { Text(stringResource(R.string.home_size), style = MaterialTheme.typography.titleMedium) }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeSize.entries.forEach { size ->
+                        FilterChip(selected = s.homeSize == size, onClick = { vm.setSize(size) }, label = { Text(homeSizeLabel(size)) })
+                    }
+                }
+            }
+            item { Text(stringResource(R.string.home_size_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
             item { Text(stringResource(R.string.customize_sections), style = MaterialTheme.typography.titleMedium) }
             item {
                 SectionCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -556,6 +583,7 @@ private fun sectionLabel(section: HomeSection) = stringResource(
         HomeSection.SPLIT_BILL -> R.string.bill_title
         HomeSection.IMPORT_STATEMENT -> R.string.statement_title
         HomeSection.BUDGETS -> R.string.budgets
+        HomeSection.INSIGHTS -> R.string.insights_title
         HomeSection.RECENT -> R.string.recent
     }
 )
@@ -568,5 +596,16 @@ private fun figureLabel(figure: SummaryFigure) = stringResource(
         SummaryFigure.NET -> R.string.figure_net
         SummaryFigure.DAILY_AVERAGE -> R.string.figure_daily_average
         SummaryFigure.VS_LAST_MONTH -> R.string.figure_vs_last_month
+    }
+)
+
+@Composable
+private fun homeSizeLabel(size: HomeSize) = stringResource(
+    when (size) {
+        HomeSize.SMALLER -> R.string.size_smaller
+        HomeSize.SMALL -> R.string.size_small
+        HomeSize.DEFAULT -> R.string.size_default
+        HomeSize.LARGE -> R.string.size_large
+        HomeSize.LARGER -> R.string.size_larger
     }
 )

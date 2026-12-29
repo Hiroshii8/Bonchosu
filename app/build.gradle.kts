@@ -72,6 +72,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation(libs.anthropic.java)
+    implementation(libs.okhttp) // Gemini REST calls (the Anthropic SDK uses the same version)
     implementation(libs.pdfbox.android)
     implementation(libs.mlkit.text.recognition)
 

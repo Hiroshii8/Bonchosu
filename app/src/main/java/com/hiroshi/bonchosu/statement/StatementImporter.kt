@@ -8,11 +8,16 @@ import com.hiroshi.bonchosu.data.db.AppDatabase
 import com.hiroshi.bonchosu.data.db.TransactionEntity
 import com.hiroshi.bonchosu.data.db.TxSource
 import com.hiroshi.bonchosu.data.db.TxStatus
+import com.hiroshi.bonchosu.data.settings.SettingsRepository
 
-/** Saves statement rows as PENDING_REVIEW, so they don't touch balances or budgets until confirmed. */
+/**
+ * Saves statement rows as PENDING_REVIEW, so they don't touch balances or budgets until confirmed.
+ * Rows from a merchant you marked "auto-confirm" are saved as confirmed when "auto-confirm repeat merchants" is on.
+ */
 class StatementImporter(
     private val db: AppDatabase,
     private val transactions: TransactionRepository,
+    private val settings: SettingsRepository,
 ) {
     /**
      * Indexes of rows already recorded in this wallet: same type and amount on the same day.
@@ -35,10 +40,12 @@ class StatementImporter(
     /** [source] says where the rows came from: IMPORT for statements, RECEIPT for scanned receipts. */
     suspend fun import(walletId: Long, rows: List<StatementRow>, source: TxSource = TxSource.IMPORT) {
         val hints = transactions.categoryHints()
+        val autoKnown = settings.current().autoConfirmKnownMerchants
         db.withTransaction {
             rows.forEach { row ->
                 val merchant = row.description.takeIf { it.isNotBlank() }?.let(MerchantKey::pretty)
-                val (categoryId, _) = hints.guess(row.type, merchant, row.rawText)
+                val hint = hints.hint(row.type, merchant, row.rawText)
+                val categoryId = hint.categoryId
                 db.transactionDao().insert(
                     TransactionEntity(
                         type = row.type,
@@ -48,7 +55,7 @@ class StatementImporter(
                         occurredAt = Periods.startOfDay(row.date) + NOON_MS, // statements have no time of day
                         merchant = merchant,
                         source = source,
-                        status = TxStatus.PENDING_REVIEW,
+                        status = if (autoKnown && hint.autoConfirm) TxStatus.CONFIRMED else TxStatus.PENDING_REVIEW,
                         rawText = row.rawText,
                     )
                 )

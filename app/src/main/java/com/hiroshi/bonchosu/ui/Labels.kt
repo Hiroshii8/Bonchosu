@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.hiroshi.bonchosu.R
@@ -12,7 +13,21 @@ import com.hiroshi.bonchosu.data.db.WalletType
 /** Built-in categories show a translated name; user categories show what the user typed. */
 @Composable
 fun categoryLabel(name: String?, builtinKey: String?): String {
-    val res = when (builtinKey) {
+    val res = categoryLabelRes(builtinKey)
+    return when {
+        res != null -> stringResource(res)
+        name != null -> name
+        else -> stringResource(R.string.uncategorized)
+    }
+}
+
+/** Same as [categoryLabel], outside Compose (files, prompts). Null name and key = uncategorized. */
+fun categoryLabel(context: Context, name: String?, builtinKey: String?): String =
+    categoryLabelRes(builtinKey)?.let(context::getString) ?: name ?: context.getString(R.string.uncategorized)
+
+/** The translated label of a built-in category, or null for one you made. */
+fun categoryLabelRes(builtinKey: String?): Int? =
+    when (builtinKey) {
         "food" -> R.string.cat_food
         "groceries" -> R.string.cat_groceries
         "transport" -> R.string.cat_transport
@@ -33,12 +48,6 @@ fun categoryLabel(name: String?, builtinKey: String?): String {
         "other_income" -> R.string.cat_other_income
         else -> null
     }
-    return when {
-        res != null -> stringResource(res)
-        name != null -> name
-        else -> stringResource(R.string.uncategorized)
-    }
-}
 
 @Composable
 fun categoryLabel(c: CategoryEntity) = categoryLabel(c.name, c.builtinKey)

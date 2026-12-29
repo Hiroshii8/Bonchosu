@@ -66,7 +66,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
-import com.hiroshi.bonchosu.bill.ReceiptParser
+import com.hiroshi.bonchosu.bill.ReceiptAi
+import com.hiroshi.bonchosu.ai.AiOutcome
 import com.hiroshi.bonchosu.core.BillSplit
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.Periods
@@ -183,6 +184,13 @@ data class BillDraft(
     val scanning: Boolean = false,
     val scanFailed: Boolean = false,
     val scanned: Boolean = false,
+    /** Who read the receipt (AI or the phone's OCR), and why the AI wasn't used when it was asked to be. */
+    val readBy: ReceiptAi.Source? = null,
+    val aiProblem: AiOutcome? = null,
+    /** The AI read it too, but the phone's reading matched the printed total and the AI's didn't. */
+    val aiLost: Boolean = false,
+    /** Receipts go to the AI assistant as well (it's on, with receipts allowed). */
+    val aiReading: Boolean = false,
     val taxIncluded: Boolean = false,
     val merchant: String = "",
     val date: LocalDate = LocalDate.now(),
@@ -214,9 +222,10 @@ class BillEditViewModel(private val c: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            val s = c.settings.current()
             val wallet = c.wallets.observeActive().first().firstOrNull()
             val food = c.categories.observeAll().first().firstOrNull { it.builtinKey == "food" && !it.archived }
-            draft.update { it.copy(walletId = wallet?.id, categoryId = food?.id) }
+            draft.update { it.copy(walletId = wallet?.id, categoryId = food?.id, aiReading = s.aiEnabled && s.aiReceipts) }
         }
     }
 
@@ -236,11 +245,16 @@ class BillEditViewModel(private val c: AppContainer) : ViewModel() {
         draft.update { it.copy(scanning = true, scanFailed = false) }
         viewModelScope.launch {
             try {
-                val receipt = withContext(Dispatchers.IO) { ReceiptParser.parse(c.ocr.readImage(uri)) }
+                // Phone OCR, plus the AI assistant when it's on (photo + OCR text, best match with the printed total wins).
+                val reading = c.receipts.read(uri)
+                val receipt = reading.receipt
                 draft.update { d ->
                     d.copy(
                         scanning = false,
                         scanned = true,
+                        readBy = reading.source,
+                        aiProblem = reading.aiOutcome,
+                        aiLost = reading.aiLost,
                         scanFailed = receipt.items.isEmpty(),
                         taxIncluded = receipt.taxIncluded,
                         merchant = receipt.merchant ?: d.merchant,
@@ -424,7 +438,7 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
 
     StepColumn(stringResource(R.string.bill_next), d.validItems.isNotEmpty(), { vm.goTo(BillStep.PEOPLE) }) {
         item {
-            Text(stringResource(R.string.bill_receipt_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(if (d.aiReading) R.string.bill_receipt_intro_ai else R.string.bill_receipt_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -441,6 +455,14 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
             }
         }
         if (d.scanFailed) item { BillNotice(stringResource(R.string.bill_scan_failed), warning = true) }
+        if (d.scanned && !d.scanFailed) item {
+            when {
+                d.readBy == ReceiptAi.Source.AI -> BillNotice(stringResource(R.string.bill_read_by_ai), warning = false)
+                d.aiProblem != null && d.aiProblem != AiOutcome.OFF ->
+                    BillNotice(stringResource(R.string.bill_read_by_phone_ai_failed, stringResource(aiOutcomeText(d.aiProblem))), warning = true)
+                d.aiLost -> BillNotice(stringResource(R.string.bill_read_by_phone_better), warning = false)
+            }
+        }
         if (d.scanned && !d.scanFailed) {
             item {
                 val printed = d.printedTotal
