@@ -45,6 +45,7 @@ import com.hiroshi.bonchosu.excel.ImportPreview
 import com.hiroshi.bonchosu.excel.NoTransactionsSheetException
 import com.hiroshi.bonchosu.excel.RowProblem
 import com.hiroshi.bonchosu.excel.XlsxFormatException
+import com.hiroshi.bonchosu.ui.components.Notice
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
 import com.hiroshi.bonchosu.ui.components.appContainer
@@ -259,6 +260,7 @@ private fun problemLabel(p: RowProblem) = when (p) {
     RowProblem.UNKNOWN_WALLET -> R.string.xl_problem_unknown_wallet
     RowProblem.NO_TO_WALLET -> R.string.xl_problem_no_to_wallet
     RowProblem.SAME_WALLET -> R.string.xl_problem_same_wallet
+    RowProblem.CURRENCY_MISMATCH -> R.string.xl_problem_currency_mismatch
 }
 
 private fun rangeLabel(r: ExportRange) = when (r) {
@@ -268,9 +270,3 @@ private fun rangeLabel(r: ExportRange) = when (r) {
     ExportRange.ALL -> R.string.xl_range_all
 }
 
-@Composable
-private fun Notice(text: String, background: Color, ink: Color) {
-    Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(text, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
-    }
-}

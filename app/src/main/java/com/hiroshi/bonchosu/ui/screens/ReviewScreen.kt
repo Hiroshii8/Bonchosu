@@ -25,14 +25,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,10 +51,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
+import com.hiroshi.bonchosu.BonchosuApplication
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.data.db.CategoryEntity
 import com.hiroshi.bonchosu.data.db.CategoryType
 import com.hiroshi.bonchosu.data.db.TransactionRow
+import com.hiroshi.bonchosu.data.db.TxStatus
 import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.ui.Routes
 import com.hiroshi.bonchosu.ui.categoryLabel
@@ -58,6 +67,7 @@ import com.hiroshi.bonchosu.ui.components.amountColor
 import com.hiroshi.bonchosu.ui.components.appContainer
 import com.hiroshi.bonchosu.ui.components.formatDate
 import com.hiroshi.bonchosu.ui.components.signedAmount
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Periods
 import com.hiroshi.bonchosu.ai.AiOutcome
 import com.hiroshi.bonchosu.ai.Confidence
@@ -65,15 +75,23 @@ import com.hiroshi.bonchosu.data.db.AiNoteRow
 import com.hiroshi.bonchosu.ui.theme.Brand
 import androidx.compose.material3.Checkbox
 import com.hiroshi.bonchosu.capture.MerchantKey
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class ReviewViewModel(private val c: AppContainer) : ViewModel() {
-    val pending = c.transactions.observePending()
+class ReviewViewModel(private val c: AppContainer, private val appScope: CoroutineScope) : ViewModel() {
+    /** Ignored items: hidden at once, deleted only when the undo offer ends. */
+    private val hidden = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** The ignored item that can still be undone. */
+    val undoable = MutableStateFlow<Long?>(null)
+
+    val pending = combine(c.transactions.observePending(), hidden) { rows, gone -> rows.filter { it.id !in gone } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** What the AI check said, by transaction id. */
@@ -111,7 +129,29 @@ class ReviewViewModel(private val c: AppContainer) : ViewModel() {
         c.transactions.get(txId)?.let { c.transactions.confirm(it, autoTicks.value[txId]) }
     }
 
-    fun ignore(txId: Long) = viewModelScope.launch { c.transactions.delete(txId) }
+    fun ignore(txId: Long) {
+        // Only the latest can be undone, so the one before is final now.
+        undoable.value?.let(::commitIgnore)
+        hidden.update { it + txId }
+        undoable.value = txId
+    }
+
+    fun undoIgnore(txId: Long) {
+        if (undoable.compareAndSet(txId, null)) hidden.update { it - txId }
+    }
+
+    /** Deletes an ignored item for good. Runs in [appScope] so leaving the screen doesn't cancel it. */
+    fun commitIgnore(txId: Long) {
+        undoable.compareAndSet(txId, null)
+        appScope.launch {
+            // It may have been confirmed meanwhile (by the AI check, say): then it stays.
+            if (c.transactions.get(txId)?.status == TxStatus.PENDING_REVIEW) c.transactions.delete(txId)
+        }
+    }
+
+    override fun onCleared() {
+        undoable.value?.let(::commitIgnore)
+    }
 
     /** Confirms every capture that already has a category. */
     fun confirmReady() = viewModelScope.launch {
@@ -124,7 +164,17 @@ class ReviewViewModel(private val c: AppContainer) : ViewModel() {
 @Composable
 fun ReviewScreen(nav: NavController) {
     val c = appContainer()
-    val vm: ReviewViewModel = viewModel { ReviewViewModel(c) }
+    val appScope = (LocalContext.current.applicationContext as BonchosuApplication).appScope
+    val vm: ReviewViewModel = viewModel { ReviewViewModel(c, appScope) }
+    val undoable by vm.undoable.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val ignoredText = stringResource(R.string.review_ignored)
+    val undoText = stringResource(R.string.undo)
+    LaunchedEffect(undoable) {
+        val id = undoable ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(ignoredText, actionLabel = undoText, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) vm.undoIgnore(id) else vm.commitIgnore(id)
+    }
     val rows by vm.pending.collectAsStateWithLifecycle()
     val categories by rememberCategories(c)
     val ready = rows.count { it.categoryId != null && it.type != TxType.TRANSFER }
@@ -177,6 +227,7 @@ fun ReviewScreen(nav: NavController) {
                     )
                 }
             }
+            SnackbarHost(snackbar) { Snackbar(it, containerColor = Brand.Surface2, contentColor = Brand.Text, actionColor = Brand.Accent) }
             if (ready > 0) {
                 Button(
                     onClick = { vm.confirmReady() },
@@ -211,7 +262,7 @@ private fun ReviewCard(
                 row.merchant ?: stringResource(R.string.unknown_merchant),
                 fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f),
             )
-            Text(signedAmount(row.type, row.amount), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = amountColor(row.type))
+            Text(signedAmount(row.type, row.amount, Currency.fromCode(row.currency)), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = amountColor(row.type))
         }
         if (note != null) AiNote(note)
 

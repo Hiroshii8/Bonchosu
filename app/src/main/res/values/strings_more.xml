@@ -39,8 +39,8 @@
     <string name="bill_read_by_ai">✨ Read by the AI assistant from the photo. Still check names and prices before splitting.</string>
     <string name="bill_read_by_phone_ai_failed">Read on the phone only. AI: %1$s</string>
     <string name="bill_read_by_phone_better">The phone\'s reading matched the printed total better than the AI\'s, so that one is shown.</string>
-    <string name="ai_receipts">Read split-bill receipts with AI</string>
-    <string name="ai_receipts_hint">Sends the receipt photo and its OCR text, for more accurate items, tax, service and discounts. Off: read on the phone only.</string>
+    <string name="ai_receipts">Read receipts with AI</string>
+    <string name="ai_receipts_hint">For Scan receipts and Split bill: sends each photo you pick and its OCR text, for a more accurate reading. Off: read on the phone only.</string>
     <string name="bill_receipt_intro_ai">Scan a receipt or type the orders in. With the AI assistant on, the photo and its text go to your AI provider to read items, tax and fees more accurately; the photo is deleted from this phone once it\'s read.</string>
     <string name="ai_outcome_secure_connection">Couldn\'t make a secure connection. Something on this network (an antivirus, VPN or office proxy) is intercepting HTTPS. Try another network.</string>
 </resources>

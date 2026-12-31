@@ -6,9 +6,16 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /** Minimal expense info needed for budgets (keeps this file free of Room types, so it's unit-testable). */
-data class ExpensePoint(val amount: Long, val walletId: Long, val categoryId: Long?, val occurredAt: Long)
+data class ExpensePoint(
+    val amount: Long, val walletId: Long, val categoryId: Long?, val occurredAt: Long,
+    val currency: Currency = Currency.DEFAULT,
+)
 
-data class BudgetSpec(val id: Long, val categoryId: Long?, val walletId: Long?, val amount: Long, val period: BudgetPeriod)
+/** Only expenses in [currency] count towards the budget. */
+data class BudgetSpec(
+    val id: Long, val categoryId: Long?, val walletId: Long?, val amount: Long, val period: BudgetPeriod,
+    val currency: Currency = Currency.DEFAULT,
+)
 
 data class BudgetProgress(
     val budgetId: Long,
@@ -48,7 +55,7 @@ object BudgetMath {
     ): List<BudgetProgress> = budgets.map { b ->
         val range = rangeFor(b.period, today, zone)
         val spent = expenses.asSequence()
-            .filter { it.occurredAt in range }
+            .filter { it.currency == b.currency && it.occurredAt in range }
             .filter { b.categoryId == null || it.categoryId == b.categoryId }
             .filter { b.walletId == null || it.walletId == b.walletId }
             .sumOf { it.amount }

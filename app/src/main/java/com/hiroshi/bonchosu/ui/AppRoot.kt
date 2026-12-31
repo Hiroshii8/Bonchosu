@@ -57,6 +57,8 @@ import androidx.navigation.navArgument
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.ui.screens.ActivityScreen
 import com.hiroshi.bonchosu.ui.screens.AppearanceScreen
+import com.hiroshi.bonchosu.ui.screens.AutoCaptureScreen
+import com.hiroshi.bonchosu.ui.screens.ToolsScreen
 import com.hiroshi.bonchosu.ui.screens.BackupScreen
 import com.hiroshi.bonchosu.ui.screens.ExcelScreen
 import com.hiroshi.bonchosu.ui.screens.AiSettingsScreen
@@ -105,6 +107,8 @@ object Routes {
     const val RECEIPT_SCAN = "receipt-scan"
     const val KEYWORD_RULES = "keyword-rules"
     const val APPEARANCE = "appearance"
+    const val AUTO_CAPTURE = "auto-capture"
+    const val TOOLS = "tools"
     const val CAPTURE_CHECK = "capture-check"
     const val EXCEL = "excel"
     const val AI_SETTINGS = "ai-settings"
@@ -173,6 +177,8 @@ fun AppRoot() {
             composable(Routes.RECEIPT_SCAN) { StatementImportScreen(nav, receipts = true) }
             composable(Routes.KEYWORD_RULES) { KeywordRulesScreen(nav) }
             composable(Routes.APPEARANCE) { AppearanceScreen(nav) }
+            composable(Routes.AUTO_CAPTURE) { AutoCaptureScreen(nav) }
+            composable(Routes.TOOLS) { ToolsScreen(nav) }
             composable(Routes.CAPTURE_CHECK) { CaptureCheckScreen(nav) }
             composable(Routes.EXCEL) { ExcelScreen(nav) }
             composable(Routes.AI_SETTINGS) { AiSettingsScreen(nav) }

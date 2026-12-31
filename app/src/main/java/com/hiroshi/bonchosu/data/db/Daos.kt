@@ -37,10 +37,26 @@ interface WalletDao {
     @Query("SELECT * FROM wallets WHERE archived = 0 ORDER BY id")
     fun observeActive(): Flow<List<WalletEntity>>
 
+    /** Archived wallets too, for rows (like recurring rules) that still point at one. */
+    @Query("SELECT * FROM wallets ORDER BY id")
+    fun observeEverything(): Flow<List<WalletEntity>>
+
     @Query("SELECT * FROM wallets WHERE id = :id")
     suspend fun get(id: Long): WalletEntity?
 
-    @Query("SELECT * FROM wallets WHERE captureSource = :source AND archived = 0 ORDER BY id LIMIT 1")
+    /** Everything that holds an amount in this wallet's currency. A wallet with any can't change currency. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM transactions WHERE walletId = :id OR toWalletId = :id)
+             + (SELECT COUNT(*) FROM recurring WHERE walletId = :id OR toWalletId = :id)
+             + (SELECT COUNT(*) FROM bills WHERE walletId = :id)
+             + (SELECT COUNT(*) FROM budgets WHERE walletId = :id)
+        """
+    )
+    suspend fun currencyUses(id: Long): Int
+
+    /** Captured amounts are rupiah, so a wallet since switched to another currency doesn't match. */
+    @Query("SELECT * FROM wallets WHERE captureSource = :source AND archived = 0 AND currency = 'IDR' ORDER BY id LIMIT 1")
     suspend fun findByCaptureSource(source: String): WalletEntity?
 
     @Query("SELECT * FROM wallets WHERE archived = 0 ORDER BY id LIMIT 1")
@@ -88,7 +104,8 @@ interface TransactionDao {
     @Query(
         """
         SELECT t.id, t.type, t.amount, t.occurredAt, t.note, t.merchant, t.source, t.status,
-               t.excludeFromReport, t.walletId, w.name AS walletName, t.toWalletId, tw.name AS toWalletName,
+               t.excludeFromReport, t.walletId, w.name AS walletName, w.currency AS currency,
+               t.toWalletId, tw.name AS toWalletName,
                t.categoryId, c.name AS categoryName, c.builtinKey AS categoryKey, c.colorIndex AS categoryColor
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
@@ -109,7 +126,8 @@ interface TransactionDao {
     @Query(
         """
         SELECT t.id, t.type, t.amount, t.occurredAt, t.note, t.merchant, t.source, t.status,
-               t.excludeFromReport, t.walletId, w.name AS walletName, t.toWalletId, tw.name AS toWalletName,
+               t.excludeFromReport, t.walletId, w.name AS walletName, w.currency AS currency,
+               t.toWalletId, tw.name AS toWalletName,
                t.categoryId, c.name AS categoryName, c.builtinKey AS categoryKey, c.colorIndex AS categoryColor
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
@@ -169,12 +187,12 @@ interface TransactionDao {
         JOIN wallets w ON w.id = t.walletId
         LEFT JOIN categories c ON c.id = t.categoryId
         WHERE t.type = :type AND t.status = 'CONFIRMED' AND t.excludeFromReport = 0
-          AND w.excludeFromTotal = 0 AND t.occurredAt BETWEEN :fromMs AND :toMs
+          AND w.excludeFromTotal = 0 AND w.currency = :currency AND t.occurredAt BETWEEN :fromMs AND :toMs
         GROUP BY t.categoryId
         ORDER BY total DESC
         """
     )
-    fun observeCategoryTotals(type: TxType, fromMs: Long, toMs: Long): Flow<List<CategoryTotal>>
+    fun observeCategoryTotals(type: TxType, fromMs: Long, toMs: Long, currency: String): Flow<List<CategoryTotal>>
 
     @Query(
         """
@@ -184,22 +202,24 @@ interface TransactionDao {
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
         WHERE t.status = 'CONFIRMED' AND t.excludeFromReport = 0 AND w.excludeFromTotal = 0
+          AND w.currency = :currency
           AND t.type != 'TRANSFER' AND t.occurredAt BETWEEN :fromMs AND :toMs
         GROUP BY month
         ORDER BY month
         """
     )
-    fun observeMonthTotals(fromMs: Long, toMs: Long): Flow<List<MonthTotal>>
+    fun observeMonthTotals(fromMs: Long, toMs: Long, currency: String): Flow<List<MonthTotal>>
 
-    /** Expense rows used for budget progress (small: one period's worth). */
+    /** Expense rows used for budget progress (small: one period's worth), each with its wallet's currency. */
     @Query(
         """
-        SELECT t.* FROM transactions t
+        SELECT t.amount, t.walletId, t.categoryId, t.occurredAt, w.currency AS currency FROM transactions t
+        JOIN wallets w ON w.id = t.walletId
         WHERE t.type = 'EXPENSE' AND t.status = 'CONFIRMED' AND t.excludeFromReport = 0
           AND t.occurredAt BETWEEN :fromMs AND :toMs
         """
     )
-    fun observeExpenses(fromMs: Long, toMs: Long): Flow<List<TransactionEntity>>
+    fun observeExpenses(fromMs: Long, toMs: Long): Flow<List<ExpenseRow>>
 }
 
 @Dao

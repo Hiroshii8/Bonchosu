@@ -95,6 +95,7 @@ import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.BudgetProgress
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.MonthSummary
 import com.hiroshi.bonchosu.core.Periods
@@ -142,11 +143,12 @@ data class HomeState(
     val settings: AppSettings = AppSettings(),
     /** The "all expenses" budget, if you made one. */
     val overall: BudgetProgress? = null,
+    val overallCurrency: Currency = Currency.DEFAULT,
     val budgets: List<Pair<BudgetEntity, BudgetProgress>> = emptyList(),
     val recent: List<TransactionRow> = emptyList(),
 )
 
-private class MonthData(val month: YearMonth, val summary: MonthSummary, val rows: List<TransactionRow>)
+private class MonthData(val month: YearMonth, val rows: List<TransactionRow>, val previous: List<TransactionRow>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
@@ -154,11 +156,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     private val monthData = month.flatMapLatest { m ->
         combine(c.transactions.observe(Periods.month(m)), c.transactions.observe(Periods.month(m.minusMonths(1)))) { rows, previous ->
-            val counted = rows.filter { !it.excludeFromReport }
-            val spent = counted.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-            val previousSpent = previous.filter { !it.excludeFromReport && it.type == TxType.EXPENSE }.sumOf { it.amount }
-            val income = counted.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-            MonthData(m, MonthSummary.of(m, income, spent, previousSpent, LocalDate.now()), rows)
+            MonthData(m, rows, previous)
         }
     }
 
@@ -169,14 +167,26 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         c.transactions.observePendingCount(),
         c.budgets.observeProgress(),
     ) { wallets, data, settings, pending, budgets ->
+        // Totals only count wallets in the base currency; the others keep their own balances (see TransactionRepository).
+        val base = settings.baseCurrency.code
+        val inBase = { row: TransactionRow -> row.currency == base }
+        val counted = data.rows.filter { !it.excludeFromReport && inBase(it) }
+        val previous = data.previous.filter { !it.excludeFromReport && inBase(it) }
+        val spent = counted.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+        val previousSpent = previous.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+        val income = counted.filter { it.type == TxType.INCOME }.sumOf { it.amount }
+        // With one in each currency, the one in the totals currency goes with the rest of this screen.
+        val overall = budgets.filter { it.first.categoryId == null && it.first.walletId == null }
+            .let { all -> all.firstOrNull { it.first.currency == base } ?: all.firstOrNull() }
         HomeState(
             month = data.month,
-            total = wallets.filter { !it.wallet.excludeFromTotal }.sumOf { it.balance },
+            total = wallets.filter { !it.wallet.excludeFromTotal && it.wallet.currency == base }.sumOf { it.balance },
             walletCount = wallets.size,
-            summary = data.summary,
+            summary = MonthSummary.of(data.month, income, spent, previousSpent, LocalDate.now()),
             pendingCount = pending,
             settings = settings,
-            overall = budgets.firstOrNull { it.first.categoryId == null && it.first.walletId == null }?.second,
+            overall = overall?.second,
+            overallCurrency = Currency.fromCode(overall?.first?.currency),
             budgets = budgets.filter { it.first.categoryId != null }.sortedByDescending { it.second.fraction }.take(3),
             recent = data.rows.take(5),
         )
@@ -186,7 +196,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun setMonth(m: YearMonth) = month.update { if (m > YearMonth.now()) YearMonth.now() else m }
 }
 
-private const val HIDDEN = "Rp ••••••"
+private fun hidden(currency: Currency) = currency.symbol + (if (currency == Currency.IDR) " " else "") + "••••••"
 
 @Composable
 fun HomeScreen(nav: NavController) {
@@ -283,6 +293,7 @@ private fun Header(s: HomeState, onMonth: (YearMonth) -> Unit, nav: NavControlle
 @Composable
 private fun BalanceCard(s: HomeState, onToggleHide: () -> Unit, onWallets: () -> Unit) {
     val hide = s.settings.hideBalances
+    val cur = s.settings.baseCurrency
     Surface(color = Brand.Hero, contentColor = Brand.OnHero, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -298,23 +309,23 @@ private fun BalanceCard(s: HomeState, onToggleHide: () -> Unit, onWallets: () ->
                 }
             }
             Text(
-                if (hide) HIDDEN else Money.format(s.total), style = AmountStyle.copy(fontSize = 40.sp),
+                if (hide) hidden(cur) else Money.format(s.total, cur), style = AmountStyle.copy(fontSize = 40.sp),
                 maxLines = 1, modifier = Modifier.padding(top = 10.dp, bottom = 18.dp),
             )
             HorizontalDivider(color = Brand.OnHero.copy(alpha = 0.25f))
             val sum = s.summary
             val figures = s.settings.summaryFigures.mapNotNull { figure ->
                 when (figure) {
-                    SummaryFigure.INCOME -> Triple(Icons.Default.SouthWest, stringResource(R.string.income), Money.format(sum.income))
-                    SummaryFigure.SPENT -> Triple(Icons.Default.NorthEast, stringResource(R.string.expense), Money.format(sum.spent))
-                    SummaryFigure.NET -> Triple(null, stringResource(R.string.figure_net), signed(sum.net))
-                    SummaryFigure.DAILY_AVERAGE -> sum.dailyAverage?.let { Triple(null, stringResource(R.string.figure_daily_average), Money.format(it)) }
-                    SummaryFigure.VS_LAST_MONTH -> Triple(null, stringResource(R.string.figure_vs_last_month), signed(sum.vsLastMonth))
+                    SummaryFigure.INCOME -> Triple(Icons.Default.SouthWest, stringResource(R.string.income), Money.format(sum.income, cur))
+                    SummaryFigure.SPENT -> Triple(Icons.Default.NorthEast, stringResource(R.string.expense), Money.format(sum.spent, cur))
+                    SummaryFigure.NET -> Triple(null, stringResource(R.string.figure_net), signed(sum.net, cur))
+                    SummaryFigure.DAILY_AVERAGE -> sum.dailyAverage?.let { Triple(null, stringResource(R.string.figure_daily_average), Money.format(it, cur)) }
+                    SummaryFigure.VS_LAST_MONTH -> Triple(null, stringResource(R.string.figure_vs_last_month), signed(sum.vsLastMonth, cur))
                 }
             }
             figures.chunked(2).forEach { pair ->
                 Row(Modifier.padding(top = 16.dp)) {
-                    pair.forEach { (icon, label, value) -> Figure(icon, label, if (hide) HIDDEN else value, Modifier.weight(1f)) }
+                    pair.forEach { (icon, label, value) -> Figure(icon, label, if (hide) hidden(cur) else value, Modifier.weight(1f)) }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -333,7 +344,8 @@ private fun Figure(icon: ImageVector?, label: String, value: String, modifier: M
     }
 }
 
-private fun signed(amount: Long) = if (amount > 0) "+" + Money.format(amount) else Money.format(amount)
+private fun signed(amount: Long, currency: Currency) =
+    if (amount > 0) "+" + Money.format(amount, currency) else Money.format(amount, currency)
 
 @Composable
 private fun ReviewBanner(count: Int, onClick: () -> Unit) {
@@ -355,6 +367,7 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
 @Composable
 private fun BudgetCard(s: HomeState, nav: NavController) {
     val hide = s.settings.hideBalances
+    val cur = s.overallCurrency
     Surface(
         onClick = { nav.navigate(Routes.BUDGETS) }, color = Brand.Surface, shape = RoundedCornerShape(CardRadius),
         border = BorderStroke(1.dp, Brand.Border), modifier = Modifier.fillMaxWidth(),
@@ -368,7 +381,7 @@ private fun BudgetCard(s: HomeState, nav: NavController) {
                 }
                 BudgetBar(overall.fraction, overall.nearLimit, overall.overBudget)
                 Row {
-                    val money = if (hide) HIDDEN else Money.format(kotlin.math.abs(overall.remaining))
+                    val money = if (hide) hidden(cur) else Money.format(kotlin.math.abs(overall.remaining), cur)
                     Text(
                         stringResource(if (overall.overBudget) R.string.budget_over else R.string.budget_left, money),
                         fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),

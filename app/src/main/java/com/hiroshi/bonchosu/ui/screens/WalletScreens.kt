@@ -49,6 +49,7 @@ import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.capture.recordingInto
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.WalletEntity
 import com.hiroshi.bonchosu.data.db.WalletType
@@ -109,7 +110,12 @@ fun WalletsScreen(nav: NavController) {
             item {
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Text(stringResource(R.string.total_across_wallets), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Money.format(active.filter { !it.wallet.excludeFromTotal }.sumOf { it.balance }), style = AmountStyle)
+                    // One total per currency: balances in different currencies are never added together.
+                    val totals = active.filter { !it.wallet.excludeFromTotal }
+                        .groupBy { Currency.fromCode(it.wallet.currency) }
+                        .map { (cur, ws) -> cur to ws.sumOf { it.balance } }
+                        .sortedBy { it.first != settings.baseCurrency }
+                    totals.forEach { (cur, sum) -> Text(Money.format(sum, cur), style = AmountStyle) }
                 }
             }
             item {
@@ -151,7 +157,7 @@ private fun WalletRow(w: WalletWithBalance, showCapture: Boolean, onClick: () ->
                 )
             }
         }
-        Text(Money.format(w.balance), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(Money.format(w.balance, Currency.fromCode(w.wallet.currency)), fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
 
@@ -170,6 +176,10 @@ data class WalletForm(
     val original: WalletEntity? = null,
     val name: String = "",
     val type: WalletType = WalletType.BANK,
+    val currency: Currency = Currency.DEFAULT,
+    /** The currency can't change once anything uses the wallet. */
+    val currencyLocked: Boolean = false,
+    /** Starting balance in minor units of [currency], as typed digits. */
     val digits: String = "",
     val negative: Boolean = false,
     val excludeFromTotal: Boolean = false,
@@ -186,8 +196,10 @@ class WalletEditViewModel(private val c: AppContainer) : ViewModel() {
         if (_form.value.loaded) return
         viewModelScope.launch {
             val w = if (id > 0) c.wallets.get(id) else null
-            _form.value = if (w == null) WalletForm(loaded = true) else WalletForm(
+            val currency = Currency.fromCode(w?.currency ?: c.settings.current().baseCurrency.code)
+            _form.value = if (w == null) WalletForm(loaded = true, currency = currency) else WalletForm(
                 loaded = true, original = w, name = w.name, type = w.type,
+                currency = currency, currencyLocked = c.wallets.currencyInUse(w.id),
                 digits = if (w.initialBalance == 0L) "" else kotlin.math.abs(w.initialBalance).toString(),
                 negative = w.initialBalance < 0,
                 excludeFromTotal = w.excludeFromTotal, archived = w.archived,
@@ -202,11 +214,17 @@ class WalletEditViewModel(private val c: AppContainer) : ViewModel() {
         if (f.name.isBlank()) { _form.update { it.copy(error = R.string.error_name) }; return }
         val balance = (f.digits.toLongOrNull() ?: 0L).let { if (f.negative) -it else it }
         viewModelScope.launch {
-            val base = f.original ?: WalletEntity(name = f.name.trim(), type = f.type)
+            // Something may have started using the wallet (a captured payment, say) since this screen opened.
+            val original = f.original
+            if (original != null && original.currency != f.currency.code && c.wallets.currencyInUse(original.id)) {
+                _form.update { it.copy(currency = Currency.fromCode(original.currency), currencyLocked = true, error = R.string.currency_locked) }
+                return@launch
+            }
+            val base = original ?: WalletEntity(name = f.name.trim(), type = f.type)
             c.wallets.save(
                 base.copy(
                     // captureSource is left as it was: it only marks a wallet that capture created for an app.
-                    name = f.name.trim(), type = f.type, initialBalance = balance,
+                    name = f.name.trim(), type = f.type, currency = f.currency.code, initialBalance = balance,
                     excludeFromTotal = f.excludeFromTotal, archived = f.archived,
                 )
             )
@@ -247,7 +265,18 @@ fun WalletEditScreen(nav: NavController, id: Long) {
                 label = stringResource(R.string.wallet_type), options = WalletType.entries, selected = f.type,
                 optionLabel = { walletTypeLabel(it) }, onSelect = { t -> vm.edit { it.copy(type = t) } },
             )
-            AmountField(f.digits, { d -> vm.edit { it.copy(digits = d) } }, label = stringResource(R.string.starting_balance))
+            if (f.currencyLocked) {
+                Text(stringResource(R.string.currency_locked), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                DropdownField(
+                    label = stringResource(R.string.currency), options = Currency.entries, selected = f.currency,
+                    optionLabel = { "${it.code} · ${it.displayName}" }, onSelect = { cur -> vm.edit { it.copy(currency = cur) } },
+                )
+            }
+            AmountField(
+                f.digits, { d -> vm.edit { it.copy(digits = d) } },
+                label = stringResource(R.string.starting_balance), currency = f.currency,
+            )
             SwitchRow(stringResource(R.string.negative_balance), stringResource(R.string.negative_balance_hint), f.negative) { v -> vm.edit { it.copy(negative = v) } }
             SwitchRow(stringResource(R.string.exclude_from_total), stringResource(R.string.exclude_from_total_hint), f.excludeFromTotal) { v -> vm.edit { it.copy(excludeFromTotal = v) } }
 

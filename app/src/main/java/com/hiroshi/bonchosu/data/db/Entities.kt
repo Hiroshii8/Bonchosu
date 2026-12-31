@@ -29,6 +29,8 @@ data class BillEntity(
     val myShareTxId: Long? = null,
     val othersShareTxId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Currency of every amount on the bill. Kept here so it survives deleting the wallet. */
+    @ColumnInfo(defaultValue = "IDR") val currency: String = "IDR",
 )
 
 @Entity(
@@ -175,6 +177,8 @@ data class BudgetEntity(
     val period: BudgetPeriod = BudgetPeriod.MONTHLY,
     /** Percentages that trigger a notification, e.g. "50,75,100". Empty = no alerts for this budget. */
     @ColumnInfo(defaultValue = "50,75,100") val alertLevels: String = "50,75,100",
+    /** Currency of [amount]. Only expenses in it count towards this budget. */
+    @ColumnInfo(defaultValue = "IDR") val currency: String = "IDR",
 )
 
 @Entity(
@@ -255,6 +259,15 @@ data class KeywordRuleRow(
     val categoryColor: Int,
 )
 
+/** The parts of an expense that budgets need. */
+data class ExpenseRow(
+    val amount: Long,
+    val walletId: Long,
+    val categoryId: Long?,
+    val occurredAt: Long,
+    val currency: String,
+)
+
 data class WalletWithBalance(
     @Embedded val wallet: WalletEntity,
     val balance: Long,
@@ -272,6 +285,8 @@ data class TransactionRow(
     val excludeFromReport: Boolean,
     val walletId: Long,
     val walletName: String,
+    /** Currency of the source wallet; the amount is in its minor units. */
+    val currency: String = "IDR",
     val toWalletId: Long?,
     val toWalletName: String?,
     val categoryId: Long?,

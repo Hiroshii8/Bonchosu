@@ -5,6 +5,7 @@ import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.Periods
 import com.hiroshi.bonchosu.data.BudgetRepository
 import com.hiroshi.bonchosu.data.db.AiInsightEntity
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.data.db.AppDatabase
 import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.data.settings.SettingsRepository
@@ -32,15 +33,16 @@ class InsightsService(
     }
 
     suspend fun facts(month: YearMonth, today: LocalDate = LocalDate.now()): InsightFacts {
+        val base = settings.current().baseCurrency
         val budgetFacts = if (month == YearMonth.from(today)) {
             val categories = db.categoryDao().observeAll().first().associateBy { it.id }
-            budgets.observeProgress(today).first().map { (b, p) ->
+            budgets.observeProgress(today).first().filter { (b, _) -> b.currency == base.code }.map { (b, p) ->
                 val name = b.categoryId?.let { id -> categories[id]?.let { categoryLabel(context, it.name, it.builtinKey) } }
                     ?: context.getString(R.string.ai_all_spending)
                 BudgetFact(name, p.limit, p.spent, p.daysLeft)
             }
         } else emptyList()
-        return Insights.facts(month, spends(month), spends(month.minusMonths(1)), budgetFacts, today)
+        return Insights.facts(month, spends(month, base), spends(month.minusMonths(1), base), budgetFacts, today, base)
     }
 
     /** Asks Claude for a fresh read on [month] and saves it. */
@@ -52,7 +54,7 @@ class InsightsService(
         val language = language()
         val reply = ai.json(
             model = s.aiModel,
-            system = Insights.system(language),
+            system = Insights.system(language, currency = facts.currency),
             user = Insights.userMessage(facts),
             schema = Insights.schema,
             effort = AiEffort.MEDIUM,
@@ -81,12 +83,12 @@ class InsightsService(
     }
 
     /** Confirmed entries that count in reports (no transfers, nothing excluded, no wallets left out of totals). */
-    private suspend fun spends(month: YearMonth): List<Spend> {
+    private suspend fun spends(month: YearMonth, base: Currency): List<Spend> {
         val range = Periods.month(month)
         val excluded = db.walletDao().observeWithBalance(includeArchived = true).first()
             .filter { it.wallet.excludeFromTotal }.map { it.wallet.id }.toSet()
         return db.transactionDao().observeConfirmed(range.startMs, range.endMs, null, "").first()
-            .filter { it.type != TxType.TRANSFER && !it.excludeFromReport && it.walletId !in excluded }
+            .filter { it.type != TxType.TRANSFER && !it.excludeFromReport && it.walletId !in excluded && it.currency == base.code }
             .map { r ->
                 Spend(Periods.toDate(r.occurredAt), r.type, r.amount, categoryLabel(context, r.categoryName, r.categoryKey), r.merchant)
             }

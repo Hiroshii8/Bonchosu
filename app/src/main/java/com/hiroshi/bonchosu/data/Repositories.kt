@@ -1,11 +1,13 @@
 package com.hiroshi.bonchosu.data
 
+import com.hiroshi.bonchosu.data.db.ExpenseRow
 import androidx.room.withTransaction
 import com.hiroshi.bonchosu.capture.CategoryHints
 import com.hiroshi.bonchosu.capture.KeywordRule
 import com.hiroshi.bonchosu.capture.Keywords
 import com.hiroshi.bonchosu.capture.MerchantKey
 import com.hiroshi.bonchosu.core.BudgetMath
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.BudgetProgress
 import com.hiroshi.bonchosu.core.BudgetSpec
 import com.hiroshi.bonchosu.core.DateRange
@@ -32,6 +34,8 @@ import com.hiroshi.bonchosu.data.db.WalletWithBalance
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 
 // Repositories = the service/data-access boundary. ViewModels never touch DAOs directly.
@@ -44,8 +48,27 @@ class WalletRepository(private val db: AppDatabase) {
 
     fun observeActive(): Flow<List<WalletEntity>> = dao.observeActive()
     suspend fun get(id: Long) = dao.get(id)
-    suspend fun save(wallet: WalletEntity): Long =
-        if (wallet.id == 0L) dao.insert(wallet) else { dao.update(wallet); wallet.id }
+
+    /** A wallet's currency is fixed once anything uses it: changing it would reinterpret every amount in it. */
+    suspend fun save(wallet: WalletEntity): Long = db.withTransaction {
+        if (wallet.id == 0L) return@withTransaction dao.insert(wallet)
+        val stored = dao.get(wallet.id)
+        require(stored == null || stored.currency == wallet.currency || !currencyInUse(wallet.id)) {
+            "currency can't change once the wallet is used"
+        }
+        dao.update(wallet)
+        wallet.id
+    }
+
+    /** True when transactions, recurring rules, bills or budgets hold amounts in this wallet's currency. */
+    suspend fun currencyInUse(id: Long): Boolean = dao.currencyUses(id) > 0
+
+    /** Whether money can move between these two wallets (see [canTransfer]). */
+    suspend fun canTransfer(fromId: Long, toId: Long): Boolean {
+        val from = dao.get(fromId) ?: return false
+        val to = dao.get(toId) ?: return false
+        return canTransfer(from, to)
+    }
 
     suspend fun delete(wallet: WalletEntity) = dao.delete(wallet)
 }
@@ -63,12 +86,19 @@ class CategoryRepository(private val db: AppDatabase) {
         if (category.builtinKey != null) dao.update(category.copy(archived = true)) else dao.delete(category)
 }
 
-class TransactionRepository(private val db: AppDatabase) {
+/**
+ * [baseCurrency] is the currency totals are shown in (Settings). Totals only count wallets in it: amounts in
+ * another currency can't be added to these without a conversion rate, so they stay in their own wallets.
+ */
+class TransactionRepository(private val db: AppDatabase, private val baseCurrency: Flow<Currency> = flowOf(Currency.DEFAULT)) {
     private val dao = db.transactionDao()
     private val rules = db.merchantRuleDao()
 
     fun observe(range: DateRange, walletId: Long? = null, query: String = ""): Flow<List<TransactionRow>> =
         dao.observeConfirmed(range.startMs, range.endMs, walletId, query.trim())
+
+    /** The currency totals use right now. */
+    suspend fun currentBaseCurrency(): Currency = baseCurrency.first()
 
     fun observePending(): Flow<List<TransactionRow>> = dao.observePending()
     fun observePendingCount(): Flow<Int> = dao.observePendingCount()
@@ -157,11 +187,13 @@ class TransactionRepository(private val db: AppDatabase) {
     }
 
     fun observeCategoryTotals(type: TxType, range: DateRange): Flow<List<CategoryTotal>> =
-        dao.observeCategoryTotals(type, range.startMs, range.endMs)
+        baseCurrency.flatMapLatest { c -> dao.observeCategoryTotals(type, range.startMs, range.endMs, c.code) }
 
-    fun observeMonthTotals(range: DateRange): Flow<List<MonthTotal>> = dao.observeMonthTotals(range.startMs, range.endMs)
+    fun observeMonthTotals(range: DateRange): Flow<List<MonthTotal>> =
+        baseCurrency.flatMapLatest { c -> dao.observeMonthTotals(range.startMs, range.endMs, c.code) }
 
-    fun observeExpenses(range: DateRange): Flow<List<TransactionEntity>> = dao.observeExpenses(range.startMs, range.endMs)
+    /** Expenses in every currency; budgets pick out their own. */
+    fun observeExpenses(range: DateRange): Flow<List<ExpenseRow>> = dao.observeExpenses(range.startMs, range.endMs)
 }
 
 fun KeywordRuleRow.toRule() = KeywordRule(
@@ -212,8 +244,8 @@ class BudgetRepository(private val db: AppDatabase, private val transactions: Tr
     fun observeProgress(today: LocalDate = LocalDate.now()): Flow<List<Pair<BudgetEntity, BudgetProgress>>> {
         val window = BudgetMath.queryRange(today)
         return combine(dao.observeAll(), transactions.observeExpenses(window)) { budgets, expenses ->
-            val points = expenses.map { ExpensePoint(it.amount, it.walletId, it.categoryId, it.occurredAt) }
-            val specs = budgets.map { BudgetSpec(it.id, it.categoryId, it.walletId, it.amount, it.period) }
+            val points = expenses.map { ExpensePoint(it.amount, it.walletId, it.categoryId, it.occurredAt, Currency.fromCode(it.currency)) }
+            val specs = budgets.map { BudgetSpec(it.id, it.categoryId, it.walletId, it.amount, it.period, Currency.fromCode(it.currency)) }
             budgets.zip(BudgetMath.progress(specs, points, today))
         }
     }

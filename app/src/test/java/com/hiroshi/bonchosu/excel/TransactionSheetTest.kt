@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.data.db.TxType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -139,5 +140,32 @@ class TransactionSheetTest {
         val again = TransactionSheet.parse(book, wallets, categories)
         assertEquals(5, again.size)
         assertTrue(again.all { it.problems.isEmpty() })
+    }
+
+    @Test
+    fun `amounts follow the wallet's currency`() {
+        val mixed = wallets + listOf(SheetWallet(3, "Wise", Currency.USD), SheetWallet(4, "PayPal", Currency.USD))
+        val sheet = Sheet("Transactions", listOf(
+            listOf("Date", "Type", "Amount", "Wallet", "To wallet").map { Cell.Text(it, true) },
+            listOf(Cell.Date(today), Cell.Text("Expense"), Cell.Number(12.5), Cell.Text("Wise")),
+            listOf(Cell.Date(today), Cell.Text("Expense"), Cell.Text("$1,250.05"), Cell.Text("Wise")),
+            listOf(Cell.Date(today), Cell.Text("Expense"), Cell.Number(35_000.0), Cell.Text("Cash")),
+            listOf(Cell.Date(today), Cell.Text("Transfer"), Cell.Number(50.0), Cell.Text("Wise"), Cell.Text("PayPal")),
+            listOf(Cell.Date(today), Cell.Text("Transfer"), Cell.Number(50.0), Cell.Text("Wise"), Cell.Text("Cash")),
+        ))
+        val rows = TransactionSheet.parse(roundTrip(listOf(sheet)), mixed, categories)
+        assertEquals(listOf(1_250L, 125_005L, 35_000L, 5_000L, null), rows.map { it.draft?.amount })
+        assertEquals(listOf(RowProblem.CURRENCY_MISMATCH), rows.last().problems)
+    }
+
+    @Test
+    fun `an export with cents imports back to the same amounts`() {
+        val usd = listOf(SheetWallet(3, "Wise", Currency.USD))
+        val at = LocalDateTime.of(2026, 12, 1, 12, 0)
+        val amounts = listOf(1_250L, 7L, 125_005L, 1_000_000_029L)
+        val rows = amounts.map { ExportTx(at, TxType.EXPENSE, it, "Food & Drink", "Wise", null, null, "", true) }
+        val book = roundTrip(TransactionSheet.export(rows, ExcelLabels(), at.toLocalDate(), today, today, Currency.USD))
+        assertEquals(12.5, book.getValue("Transactions")[1][2].number!!, 1e-9)
+        assertEquals(amounts, TransactionSheet.parse(book, usd, categories).map { it.draft!!.amount })
     }
 }

@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.TxType
 import java.time.LocalDate
@@ -56,10 +57,10 @@ data class ExcelLabels(
     val summaryNote: String = "Totals leave out transfers and entries excluded from reports.",
 )
 
-data class SheetWallet(val id: Long, val name: String)
+data class SheetWallet(val id: Long, val name: String, val currency: Currency = Currency.DEFAULT)
 data class SheetCategory(val id: Long, val name: String, val type: TxType, val storedName: String = name)
 
-/** A row ready to save. [newCategory] is set when the sheet names a category that doesn't exist yet. */
+/** A row ready to save. [amount] is in minor units of the wallet's currency. [newCategory] is set when the sheet names a category that doesn't exist yet. */
 data class ImportDraft(
     val occurredAt: LocalDateTime,
     val type: TxType,
@@ -72,7 +73,7 @@ data class ImportDraft(
     val note: String,
 )
 
-enum class RowProblem { BAD_DATE, BAD_AMOUNT, UNKNOWN_TYPE, NO_WALLET, UNKNOWN_WALLET, NO_TO_WALLET, SAME_WALLET }
+enum class RowProblem { BAD_DATE, BAD_AMOUNT, UNKNOWN_TYPE, NO_WALLET, UNKNOWN_WALLET, NO_TO_WALLET, SAME_WALLET, CURRENCY_MISMATCH }
 
 /** One filled-in row of the sheet. [line] is the row number as Excel shows it. */
 data class ImportRow(val line: Int, val draft: ImportDraft?, val problems: List<RowProblem>)
@@ -167,7 +168,7 @@ object TransactionSheet {
 
         val example = listOf(
             Cell.Date(today), Cell.Text(l.expense), Cell.Money(35_000), text(expense.firstOrNull()),
-            text(walletNames.firstOrNull()), Cell.Empty, Cell.Text(l.exampleMerchant), Cell.Text(l.exampleNote),
+            text((wallets.firstOrNull { it.currency == Currency.IDR } ?: wallets.firstOrNull())?.name), Cell.Empty, Cell.Text(l.exampleMerchant), Cell.Text(l.exampleNote),
         )
         val howTo = Sheet(
             l.instructionsSheet,
@@ -242,11 +243,8 @@ object TransactionSheet {
 
             val problems = ArrayList<RowProblem>()
             val date = date(cell(Col.DATE)).also { if (it == null) problems += RowProblem.BAD_DATE }
-            val rawAmount = amount(cell(Col.AMOUNT))
             val type = type(str(Col.TYPE), l)
             if (type == null) problems += RowProblem.UNKNOWN_TYPE
-            val amount = rawAmount?.let { kotlin.math.abs(it) }?.takeIf { it > 0 }
-            if (amount == null) problems += RowProblem.BAD_AMOUNT
 
             val walletName = str(Col.WALLET)
             val wallet = when {
@@ -254,12 +252,16 @@ object TransactionSheet {
                 wallets.size == 1 -> wallets.first() // only one wallet: no need to type it
                 else -> null.also { problems += RowProblem.NO_WALLET }
             }
+            // The wallet decides what a typed 12.50 means: cents for USD, a rounded whole number for rupiah.
+            val amount = amount(cell(Col.AMOUNT), wallet?.currency ?: Currency.DEFAULT)?.let { kotlin.math.abs(it) }?.takeIf { it > 0 }
+            if (amount == null) problems += RowProblem.BAD_AMOUNT
             var toWallet: SheetWallet? = null
             if (type == TxType.TRANSFER) {
                 val toName = str(Col.TO_WALLET)
                 toWallet = if (toName.isEmpty()) null.also { problems += RowProblem.NO_TO_WALLET }
                 else walletByName[norm(toName)].also { if (it == null) problems += RowProblem.UNKNOWN_WALLET }
                 if (wallet != null && toWallet != null && wallet.id == toWallet.id) problems += RowProblem.SAME_WALLET
+                if (wallet != null && toWallet != null && wallet.currency != toWallet.currency) problems += RowProblem.CURRENCY_MISMATCH
             }
 
             var categoryId: Long? = null
@@ -292,13 +294,14 @@ object TransactionSheet {
         }
     }
 
-    private fun amount(c: ReadCell?): Long? {
+    /** A cell's amount in minor units of [currency]. */
+    private fun amount(c: ReadCell?, currency: Currency): Long? {
         c ?: return null
-        c.number?.let { return Math.round(it) }
+        c.number?.let { return Math.round(it * currency.scale) }
         val t = c.text.trim()
         if (t.isEmpty()) return null
         val negative = t.startsWith("-") || t.startsWith("−") || (t.startsWith("(") && t.endsWith(")"))
-        return Money.parseRupiah(t)?.let { if (negative) -it else it }
+        return Money.parseAmount(t, currency)?.let { if (negative) -it else it }
     }
 
     private val DATE_FORMATS = listOf("yyyy-M-d", "d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "yyyy/M/d", "d/M/yy")
@@ -355,8 +358,15 @@ object TransactionSheet {
         )
     }
 
-    /** Summary sheet first (what you open the file for), then every entry in the same columns as the template. */
-    fun export(rows: List<ExportTx>, l: ExcelLabels, from: LocalDate, to: LocalDate, today: LocalDate): List<Sheet> {
+    /**
+     * Summary sheet first (what you open the file for), then every entry in the same columns as the template.
+     * All [rows] must be in [currency].
+     */
+    fun export(
+        rows: List<ExportTx>, l: ExcelLabels, from: LocalDate, to: LocalDate, today: LocalDate,
+        currency: Currency = Currency.DEFAULT,
+    ): List<Sheet> {
+        fun money(v: Long, bold: Boolean = false) = Cell.Money(v, bold, currency.exponent)
         val sorted = rows.sortedBy { it.occurredAt }
         val s = summarize(sorted, l.uncategorized)
         fun typeLabel(t: TxType) = when (t) { TxType.EXPENSE -> l.expense; TxType.INCOME -> l.income; TxType.TRANSFER -> l.transfer }
@@ -367,25 +377,25 @@ object TransactionSheet {
             add(listOf(Cell.Text(l.period), Cell.Text("${from.format(iso)} – ${to.format(iso)}")))
             add(listOf(Cell.Text(l.generated), Cell.Date(today)))
             add(emptyList())
-            add(listOf(Cell.Text(l.totalIncome, true), Cell.Money(s.income, bold = true)))
-            add(listOf(Cell.Text(l.totalSpent, true), Cell.Money(s.spent, bold = true)))
-            add(listOf(Cell.Text(l.net, true), Cell.Money(s.net, bold = true)))
+            add(listOf(Cell.Text(l.totalIncome, true), money(s.income, bold = true)))
+            add(listOf(Cell.Text(l.totalSpent, true), money(s.spent, bold = true)))
+            add(listOf(Cell.Text(l.net, true), money(s.net, bold = true)))
             add(listOf(Cell.Text(l.savingsRate), s.savingsRate?.let { Cell.Number(it, percent = true) } ?: Cell.Text("–")))
             add(listOf(Cell.Text(l.count), Cell.Number(s.count.toDouble())))
             add(listOf(Cell.Text(l.summaryNote)))
             add(emptyList())
             fun categoryTable(title: String, totals: List<Total>, whole: Long) {
                 add(listOf(Cell.Text(title, true), Cell.Text(l.amount, true), Cell.Text(l.share, true)))
-                totals.forEach { add(listOf(Cell.Text(it.name), Cell.Money(it.amount), Cell.Number(if (whole > 0) it.amount.toDouble() / whole else 0.0, percent = true))) }
+                totals.forEach { add(listOf(Cell.Text(it.name), money(it.amount), Cell.Number(if (whole > 0) it.amount.toDouble() / whole else 0.0, percent = true))) }
                 add(emptyList())
             }
             categoryTable(l.spendingByCategory, s.spending, s.spent)
             categoryTable(l.incomeByCategory, s.incomeByCategory, s.income)
             add(listOf(Cell.Text(l.byMonth, true), Cell.Text(l.totalIncome, true), Cell.Text(l.totalSpent, true), Cell.Text(l.net, true)))
-            s.months.forEach { (m, inc, sp) -> add(listOf(Cell.Text(m.toString()), Cell.Money(inc), Cell.Money(sp), Cell.Money(inc - sp))) }
+            s.months.forEach { (m, inc, sp) -> add(listOf(Cell.Text(m.toString()), money(inc), money(sp), money(inc - sp))) }
             add(emptyList())
             add(listOf(Cell.Text(l.byWallet, true), Cell.Text(l.moneyIn, true), Cell.Text(l.moneyOut, true)))
-            s.wallets.forEach { (w, i, o) -> add(listOf(Cell.Text(w), Cell.Money(i), Cell.Money(o))) }
+            s.wallets.forEach { (w, i, o) -> add(listOf(Cell.Text(w), money(i), money(o))) }
         }
 
         val headers = listOf(l.date, l.type, l.amount, l.category, l.wallet, l.toWallet, l.merchant, l.note, l.inReports)
@@ -393,7 +403,7 @@ object TransactionSheet {
             add(headers.map { Cell.Text(it, bold = true) })
             sorted.forEach { t ->
                 add(listOf(
-                    Cell.Date(t.occurredAt.toLocalDate()), Cell.Text(typeLabel(t.type)), Cell.Money(t.amount),
+                    Cell.Date(t.occurredAt.toLocalDate()), Cell.Text(typeLabel(t.type)), money(t.amount),
                     text(if (t.type == TxType.TRANSFER) null else t.category ?: l.uncategorized), Cell.Text(t.wallet),
                     text(t.toWallet), text(t.merchant), text(t.note), Cell.Text(if (t.inReports) l.yes else l.no),
                 ))

@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.data.takesRupiah
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -104,7 +105,8 @@ fun CaptureAppsScreen(nav: NavController) {
     val context = LocalContext.current
     val vm: CaptureAppsViewModel = viewModel { CaptureAppsViewModel(c, context.applicationContext) }
     val s by vm.ui.collectAsStateWithLifecycle()
-    val wallets by rememberWallets(c)
+    val activeWallets by rememberWallets(c)
+    val wallets = activeWallets.filter { it.takesRupiah } // notifications are read as rupiah
     var query by rememberSaveable { mutableStateOf("") }
 
     ScreenScaffold(title = stringResource(R.string.capture_apps_title), onBack = { nav.popBackStack() }) { padding ->

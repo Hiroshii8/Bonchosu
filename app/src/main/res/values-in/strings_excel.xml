@@ -27,6 +27,7 @@
     <string name="xl_problem_unknown_wallet">tidak ada dompet dengan nama itu</string>
     <string name="xl_problem_no_to_wallet">transfer perlu Ke dompet</string>
     <string name="xl_problem_same_wallet">transfer ke dompet yang sama</string>
+    <string name="xl_problem_currency_mismatch">transfer antar dompet dengan mata uang berbeda</string>
     <string name="xl_more_problems">…dan %d lagi</string>
     <string name="xl_new_categories">Buat kategori baru</string>
     <string name="xl_new_categories_hint">%1$s. Mati: catatan itu disimpan tanpa kategori.</string>
@@ -38,7 +39,7 @@
     </plurals>
     <string name="xl_nothing_to_import">Tidak ada yang bisa diimpor dari file ini.</string>
     <string name="xl_export_title">Ekspor</string>
-    <string name="xl_export_hint">Sheet Ringkasan (pemasukan, pengeluaran, selisih, rasio tabungan, per kategori, bulan dan dompet) plus semua catatan terkonfirmasi.</string>
+    <string name="xl_export_hint">Sheet Ringkasan (pemasukan, pengeluaran, selisih, rasio tabungan, per kategori, bulan dan dompet) plus semua catatan terkonfirmasi. Dompet di luar mata uang total tidak ikut.</string>
     <string name="xl_export_button">Ekspor ke Excel</string>
     <string name="xl_range_this_month">Bulan ini</string>
     <string name="xl_range_last_month">Bulan lalu</string>

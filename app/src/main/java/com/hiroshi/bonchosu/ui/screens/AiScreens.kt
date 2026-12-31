@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.core.Currency
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -12,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.hiroshi.bonchosu.ai.Insights
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -108,7 +111,6 @@ class AiSettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setModel(m: AiModel) = viewModelScope.launch { c.settings.setAiModel(m); message.value = null }
     fun setProvider(p: AiProvider) { if (settings.value.aiModel.provider != p) setModel(AiModel.defaultFor(p)) }
     fun setSendText(on: Boolean) = viewModelScope.launch { c.settings.setAiSendText(on) }
-    fun setAutoConfirm(on: Boolean) = viewModelScope.launch { c.settings.setAiAutoConfirm(on) }
     fun setReceipts(on: Boolean) = viewModelScope.launch { c.settings.setAiReceipts(on) }
 
     /** Tests the key with a tiny request; saves it unless it was rejected. */
@@ -167,16 +169,20 @@ fun AiSettingsScreen(nav: NavController) {
     val testing by vm.testing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf("") }
+    var keyOpen by remember(provider) { mutableStateOf(false) }
+    var sentOpen by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
 
     ScreenScaffold(title = stringResource(R.string.ai_title), onBack = { nav.popBackStack() }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(stringResource(R.string.ai_intro), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SectionCard {
                 SwitchRow(stringResource(R.string.ai_enable), stringResource(R.string.ai_enable_hint), s.aiEnabled) { vm.setEnabled(it) }
             }
+            if (!s.aiEnabled) return@Column
+
             SectionCard {
                 Text(stringResource(R.string.ai_provider), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,49 +193,56 @@ fun AiSettingsScreen(nav: NavController) {
                     Text(stringResource(R.string.ai_gemini_privacy), fontSize = 12.sp, color = Brand.AmberInk, fontWeight = FontWeight.SemiBold)
                 }
             }
-            SectionCard {
-                Text(stringResource(R.string.ai_key), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    tail?.let { stringResource(R.string.ai_key_saved, it) } ?: stringResource(R.string.ai_key_none),
-                    fontSize = 13.sp, color = if (tail != null) Brand.Accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it }, singleLine = true,
-                    placeholder = { Text(if (provider == AiProvider.CLAUDE) "sk-ant-…" else "AIza…") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.saveKey(draft); draft = "" }, enabled = !testing && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ai_key_save))
+
+            Group {
+                val saved = tail?.let { stringResource(R.string.ai_key_saved_short, it) } ?: stringResource(R.string.ai_key_add)
+                // With no key yet, the field is what the user came for.
+                val showKey = keyOpen || tail == null
+                ExpandRow(stringResource(R.string.ai_key), showKey, saved) { keyOpen = !keyOpen }
+                if (showKey) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it }, singleLine = true,
+                        placeholder = { Text(if (provider == AiProvider.CLAUDE) "sk-ant-…" else "AIza…") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { vm.saveKey(draft); draft = "" }, enabled = !testing && draft.isNotBlank(), modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ai_key_save))
+                        }
+                        if (tail != null) TextButton(onClick = vm::removeKey, enabled = !testing) { Text(stringResource(R.string.ai_key_remove)) }
                     }
-                    if (tail != null) TextButton(onClick = vm::removeKey, enabled = !testing) { Text(stringResource(R.string.ai_key_remove)) }
+                    Text(stringResource(if (provider == AiProvider.CLAUDE) R.string.ai_key_hint else R.string.ai_key_hint_gemini), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (testing) CircularProgressIndicator(Modifier.padding(4.dp))
                 message?.let {
                     Text(stringResource(it), fontSize = 13.sp, color = if (it == R.string.ai_key_bad) MaterialTheme.colorScheme.error else Brand.Accent)
                 }
-                Text(stringResource(if (provider == AiProvider.CLAUDE) R.string.ai_key_hint else R.string.ai_key_hint_gemini), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            SectionCard {
-                Text(stringResource(R.string.ai_model), style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiModel.entries.filter { it.provider == provider }.forEach { m ->
-                        FilterChip(selected = s.aiModel == m, onClick = { vm.setModel(m) }, label = { Text(stringResource(modelLabel(m))) })
-                    }
+                Line()
+                ExpandRow(stringResource(R.string.ai_what_is_sent_title), sentOpen) { sentOpen = !sentOpen }
+                if (sentOpen) {
+                    Text(stringResource(R.string.ai_what_is_sent), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(stringResource(if (provider == AiProvider.CLAUDE) R.string.ai_model_hint else R.string.ai_model_hint_gemini), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(color = Brand.Border)
-                SwitchRow(stringResource(R.string.ai_send_text), stringResource(R.string.ai_send_text_hint), s.aiSendText) { vm.setSendText(it) }
-                SwitchRow(stringResource(R.string.ai_auto_confirm), stringResource(R.string.ai_auto_confirm_hint), s.aiAutoConfirm) { vm.setAutoConfirm(it) }
-                SwitchRow(stringResource(R.string.ai_receipts), stringResource(R.string.ai_receipts_hint), s.aiReceipts) { vm.setReceipts(it) }
             }
-            SectionCard {
-                Text(stringResource(R.string.ai_what_is_sent_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.ai_what_is_sent), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            Group {
+                ExpandRow(stringResource(R.string.advanced), advanced) { advanced = !advanced }
+                if (advanced) {
+                    Text(stringResource(R.string.ai_model), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiModel.entries.filter { it.provider == provider }.forEach { m ->
+                            FilterChip(selected = s.aiModel == m, onClick = { vm.setModel(m) }, label = { Text(stringResource(modelLabel(m))) })
+                        }
+                    }
+                    Text(stringResource(if (provider == AiProvider.CLAUDE) R.string.ai_model_hint else R.string.ai_model_hint_gemini), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Line()
+                    SwitchRow(stringResource(R.string.ai_send_text), stringResource(R.string.ai_send_text_hint), s.aiSendText) { vm.setSendText(it) }
+                    SwitchRow(stringResource(R.string.ai_receipts), stringResource(R.string.ai_receipts_hint), s.aiReceipts) { vm.setReceipts(it) }
+                    Box(Modifier.height(4.dp))
+                }
             }
+            Box(Modifier.height(20.dp))
         }
     }
 }
@@ -343,12 +356,12 @@ fun InsightsScreen(nav: NavController) {
 
 @Composable
 private fun Numbers(f: InsightFacts, hide: Boolean) {
-    fun money(v: Long) = if (hide) "Rp •••" else Money.format(v)
+    fun money(v: Long) = if (hide) f.currency.prefix + "•••" else Money.format(v, f.currency)
     SectionCard {
         Row(Modifier.fillMaxWidth()) {
             // Short form ("Rp 8,7 jt"): a full "Rp 17.351.289" doesn't fit a third of the width and got cut to "Rp".
-            Stat(stringResource(R.string.insights_income), short(f.income, hide), Modifier.weight(1f))
-            Stat(stringResource(R.string.insights_spent), short(f.spent, hide), Modifier.weight(1f))
+            Stat(stringResource(R.string.insights_income), short(f.income, hide, f.currency), Modifier.weight(1f))
+            Stat(stringResource(R.string.insights_spent), short(f.spent, hide, f.currency), Modifier.weight(1f))
             Stat(stringResource(R.string.insights_savings_rate), f.savingsRate?.let { "${Math.round(it * 100)}%" } ?: "–", Modifier.weight(1f))
         }
         if (f.daysCounted in 1 until f.daysInMonth && f.spent > 0) {
@@ -357,7 +370,7 @@ private fun Numbers(f: InsightFacts, hide: Boolean) {
     }
 }
 
-private fun short(v: Long, hide: Boolean) = if (hide) "Rp •••" else "Rp " + Money.formatShort(v)
+private fun short(v: Long, hide: Boolean, currency: Currency) = currency.prefix + if (hide) "•••" else Money.formatShort(v, currency)
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {

@@ -52,4 +52,23 @@ class ReceiptScanTest {
         val b = ReceiptScan.read(listOf("KOPI SENJA", "Kopi 20.000", "Total 20.000"), photoDay)!!.row
         assertEquals(setOf(2), ReceiptScan.repeats(listOf(a, b, a)))
     }
+
+    @Test
+    fun `an AI reading becomes the same kind of expense`() {
+        val r = ReceiptScan.from(
+            ParsedReceipt(
+                merchant = "Kopi Senja", date = null, items = listOf(ReceiptItem("Kopi Susu", 2, 50_000L)),
+                charges = listOf(ReceiptCharge("PB1", 5_000L, equally = false)), printedTotal = null, taxIncluded = false,
+            ),
+            photoDay,
+        )
+        // One item and no printed total isn't enough to call it a receipt.
+        assertNull(r)
+        val withTotal = ReceiptScan.from(
+            ParsedReceipt("Kopi Senja", null, listOf(ReceiptItem("Kopi Susu", 2, 50_000L)), emptyList(), 55_000L, false),
+            photoDay,
+        )!!
+        assertEquals(55_000L, withTotal.row.amount)
+        assertEquals(photoDay, withTotal.row.date)
+    }
 }

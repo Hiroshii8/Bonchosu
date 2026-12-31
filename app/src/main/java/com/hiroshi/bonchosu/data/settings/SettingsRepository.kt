@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.hiroshi.bonchosu.capture.CaptureApp
+import com.hiroshi.bonchosu.core.Currency
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -45,6 +46,10 @@ data class AppSettings(
     val uiSize: UiSize = UiSize.DEFAULT,
     /** Extra size for the Home screen only, on top of [uiSize]. */
     val homeSize: HomeSize = HomeSize.DEFAULT,
+    /** Currency totals, budgets and reports are shown in. Only wallets in it are counted there. */
+    val baseCurrency: Currency = Currency.DEFAULT,
+    /** Wallet of the last entry you added by hand; new entries start on it. */
+    val lastWalletId: Long? = null,
     val home: HomeLayout = HomeLayout(),
     val summaryFigures: List<SummaryFigure> = DEFAULT_FIGURES,
     /** Master switch for budget notifications. Off until you turn it on (it needs notification permission). */
@@ -143,6 +148,8 @@ class SettingsRepository(private val context: Context) {
         val UI_SIZE = stringPreferencesKey("ui_size")
         val HOME_SIZE = stringPreferencesKey("home_size")
         val HOME = stringPreferencesKey("home_layout")
+        val BASE_CURRENCY = stringPreferencesKey("base_currency")
+        val LAST_WALLET = longPreferencesKey("last_wallet_id")
         val FIGURES = stringPreferencesKey("summary_figures")
         val BUDGET_ALERTS = booleanPreferencesKey("budget_alerts")
         val ALERTS_SENT = stringSetPreferencesKey("budget_alerts_sent")
@@ -167,6 +174,8 @@ class SettingsRepository(private val context: Context) {
             dynamicColor = p[Keys.DYNAMIC] ?: false,
             uiSize = UiSize.entries.firstOrNull { it.name == p[Keys.UI_SIZE] } ?: UiSize.DEFAULT,
             homeSize = HomeSize.entries.firstOrNull { it.name == p[Keys.HOME_SIZE] } ?: HomeSize.DEFAULT,
+            baseCurrency = Currency.fromCode(p[Keys.BASE_CURRENCY]),
+            lastWalletId = p[Keys.LAST_WALLET],
             home = HomeLayout.decode(p[Keys.HOME]),
             summaryFigures = p[Keys.FIGURES]?.split(',')?.mapNotNull { n -> SummaryFigure.entries.firstOrNull { it.name == n } }
                 ?.takeIf { it.isNotEmpty() } ?: DEFAULT_FIGURES,
@@ -184,8 +193,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun current(): AppSettings = settings.first()
 
     suspend fun setAutoCapture(enabled: Boolean) = context.dataStore.edit { it[Keys.AUTO_CAPTURE] = enabled }
-    suspend fun setAutoSaveConfident(enabled: Boolean) = context.dataStore.edit { it[Keys.AUTO_SAVE] = enabled }
-    suspend fun setAutoConfirmKnownMerchants(enabled: Boolean) = context.dataStore.edit { it[Keys.AUTO_KNOWN] = enabled }
+    /** "Confident" covers both keyword matches and the AI check. */
+    suspend fun setAutoConfirm(knownMerchants: Boolean, confident: Boolean) = context.dataStore.edit {
+        it[Keys.AUTO_KNOWN] = knownMerchants
+        it[Keys.AUTO_SAVE] = confident
+        it[Keys.AI_AUTO_CONFIRM] = confident
+    }
 
     /** Whether the one-time merchant memory rebuild ran (see TransactionRepository.rebuildMerchantRules). */
     suspend fun merchantRulesRebuilt(): Boolean = context.dataStore.data.first()[Keys.MERCHANT_RULES_V2] ?: false
@@ -199,6 +212,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setUiSize(size: UiSize) = context.dataStore.edit { it[Keys.UI_SIZE] = size.name }
     suspend fun setHomeSize(size: HomeSize) = context.dataStore.edit { it[Keys.HOME_SIZE] = size.name }
     suspend fun setHomeLayout(layout: HomeLayout) = context.dataStore.edit { it[Keys.HOME] = layout.encode() }
+    suspend fun setBaseCurrency(currency: Currency) = context.dataStore.edit { it[Keys.BASE_CURRENCY] = currency.code }
+    suspend fun setLastWalletId(id: Long) = context.dataStore.edit { it[Keys.LAST_WALLET] = id }
     suspend fun setSummaryFigures(figures: List<SummaryFigure>) =
         context.dataStore.edit { it[Keys.FIGURES] = figures.joinToString(",") { f -> f.name } }
     suspend fun setBudgetAlerts(enabled: Boolean) = context.dataStore.edit { it[Keys.BUDGET_ALERTS] = enabled }
@@ -214,7 +229,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAiEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.AI_ENABLED] = enabled }
     suspend fun setAiModel(model: AiModel) = context.dataStore.edit { it[Keys.AI_MODEL] = model.name }
     suspend fun setAiSendText(enabled: Boolean) = context.dataStore.edit { it[Keys.AI_SEND_TEXT] = enabled }
-    suspend fun setAiAutoConfirm(enabled: Boolean) = context.dataStore.edit { it[Keys.AI_AUTO_CONFIRM] = enabled }
     suspend fun setAiReceipts(enabled: Boolean) = context.dataStore.edit { it[Keys.AI_RECEIPTS] = enabled }
 
     /** Every stored setting, for a backup file. */

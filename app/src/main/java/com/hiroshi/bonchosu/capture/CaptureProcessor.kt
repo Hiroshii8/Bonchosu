@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.capture
 
+import com.hiroshi.bonchosu.data.takesRupiah
 import com.hiroshi.bonchosu.data.TransactionRepository
 import com.hiroshi.bonchosu.data.db.AppDatabase
 import com.hiroshi.bonchosu.data.db.TransactionEntity
@@ -39,7 +40,8 @@ class CaptureProcessor(
     }
 
     private suspend fun save(p: ParsedCapture, autoSave: Boolean, autoKnown: Boolean, linked: WalletEntity?): CaptureOutcome {
-        val wallet = linked ?: walletFor(p)
+        // Notifications are read as rupiah, so a linked wallet in another currency is passed over.
+        val wallet = linked?.takeIf { it.takesRupiah } ?: walletFor(p)
 
         // Same wallet, type and amount within ±3 minutes = the same transaction
         // (a repeated notification, or something you already typed in by hand).

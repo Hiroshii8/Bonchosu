@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import com.hiroshi.bonchosu.data.money
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -53,7 +54,10 @@ class ExcelService(
     suspend fun export(target: Uri, range: DateRange): Int = withContext(Dispatchers.IO) {
         val excludedWallets = db.walletDao().observeWithBalance(includeArchived = true).first()
             .filter { it.wallet.excludeFromTotal }.map { it.wallet.id }.toSet()
-        val rows = db.transactionDao().observeConfirmed(range.startMs, range.endMs, null, "").first().map { r ->
+        // The summary adds everything up, so the workbook only carries the totals currency. Other wallets are left out.
+        val base = transactions.currentBaseCurrency()
+        val rows = db.transactionDao().observeConfirmed(range.startMs, range.endMs, null, "").first()
+            .filter { it.currency == base.code }.map { r ->
             ExportTx(
                 occurredAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(r.occurredAt), Periods.zone()),
                 type = r.type,
@@ -66,7 +70,7 @@ class ExcelService(
                 inReports = !r.excludeFromReport && r.walletId !in excludedWallets,
             )
         }
-        val sheets = TransactionSheet.export(rows, labels(), Periods.toDate(range.startMs), Periods.toDate(range.endMs), LocalDate.now())
+        val sheets = TransactionSheet.export(rows, labels(), Periods.toDate(range.startMs), Periods.toDate(range.endMs), LocalDate.now(), base)
         resolver.openOutputStream(target, "wt")?.use { XlsxWriter.write(sheets, it) } ?: error("can't write file")
         rows.size
     }
@@ -136,7 +140,7 @@ class ExcelService(
         }.map { it.line }.toSet()
     }
 
-    private suspend fun wallets() = db.walletDao().observeActive().first().map { SheetWallet(it.id, it.name) }
+    private suspend fun wallets() = db.walletDao().observeActive().first().map { SheetWallet(it.id, it.name, it.money) }
 
     private suspend fun categories() = db.categoryDao().observeAll().first().filter { !it.archived }.map {
         SheetCategory(

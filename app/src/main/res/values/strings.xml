@@ -5,7 +5,6 @@
     <string name="default_wallet_cash">Cash</string>
     <string name="tab_home">Home</string>
     <string name="tab_activity">History</string>
-    <string name="tab_budgets">Budgets</string>
     <string name="tab_reports">Stats</string>
     <string name="tab_settings">Settings</string>
     <string name="add_transaction">Add transaction</string>
@@ -16,7 +15,6 @@
     <string name="delete">Delete</string>
     <string name="done">Done</string>
     <string name="confirm">Confirm</string>
-    <string name="details">Details</string>
     <string name="see_all">See all</string>
     <string name="manage">Manage</string>
     <string name="all">All</string>
@@ -25,7 +23,6 @@
     <string name="amount">Amount</string>
     <string name="date">Date</string>
     <string name="note">Note</string>
-    <string name="note_hint">e.g. lunch with the team</string>
     <string name="category">Category</string>
     <string name="categories">Categories</string>
     <string name="wallet">Wallet</string>
@@ -37,14 +34,11 @@
     <string name="expense">Expense</string>
     <string name="spent">Spent</string>
     <string name="net">Net</string>
-    <string name="inflow">Money in</string>
-    <string name="outflow">Money out</string>
     <string name="uncategorized">Uncategorized</string>
     <string name="all_expenses">All expenses</string>
     <string name="all_wallets">All wallets</string>
     <string name="previous_period">Previous period</string>
     <string name="next_period">Next period</string>
-    <string name="auto_captured">Captured automatically</string>
     <string name="transfer_title">%1$s → %2$s</string>
     <string name="type_expense">Expense</string>
     <string name="type_income">Income</string>
@@ -82,8 +76,6 @@
     <string name="cat_interest">Interest</string>
     <string name="cat_gift_received">Gifts received</string>
     <string name="cat_other_income">Other income</string>
-    <string name="this_month">This month</string>
-    <string name="total_balance_n">Total balance · %1$d wallets</string>
     <string name="show_balances">Show balances</string>
     <string name="hide_balances">Hide balances</string>
     <string name="hide_balances_hint">Mask amounts on Home, handy in public</string>
@@ -91,18 +83,15 @@
     <string name="review_banner_body">Confirm them or fix the category</string>
     <string name="no_budgets_hint">No budgets yet. Set a monthly limit to see how much you can still spend.</string>
     <string name="create_budget">Create a budget</string>
-    <string name="spent_of">%1$s of %2$s</string>
     <string name="per_day_left">%1$s/day left</string>
     <string name="recent">Recent</string>
     <string name="no_transactions_month">No transactions this month yet. Tap + to add one.</string>
-    <string name="search_hint">Search note, merchant or category</string>
     <string name="no_transactions_filter">No transactions match.</string>
     <string name="new_transaction">New transaction</string>
     <string name="edit_transaction">Edit transaction</string>
     <string name="from_wallet">From wallet</string>
     <string name="to_wallet">To wallet</string>
     <string name="exclude_from_report">Exclude from reports</string>
-    <string name="exclude_from_report_hint">Still changes the balance, but not budgets or charts</string>
     <string name="repeat">Repeat</string>
     <string name="repeat_never">Never</string>
     <string name="pending_edit_hint">Captured automatically. Fix anything that\'s wrong; saving will confirm it.</string>
@@ -112,6 +101,8 @@
     <string name="error_amount">Enter an amount above 0.</string>
     <string name="error_wallet">Pick a wallet.</string>
     <string name="error_transfer_wallet">Pick a different wallet to transfer to.</string>
+    <string name="error_transfer_currency">Those wallets use different currencies, and the app doesn\'t convert.</string>
+    <string name="wallets_hidden_currency">Wallets in other currencies are hidden once there\'s an amount. Clear it to switch.</string>
     <string name="error_category">Pick a category.</string>
     <string name="error_name">Enter a name.</string>
     <string name="error_end_date">The end date must be after the start date.</string>
@@ -179,19 +170,11 @@
     <string name="language_system">System default</string>
     <string name="language_english">English</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
-    <string name="labs">Labs</string>
     <string name="flag_auto_capture">Auto-capture from notifications</string>
     <string name="flag_auto_capture_hint">Reads bank and e-wallet payment notifications and logs them for you. Off = nothing is read.</string>
     <string name="notification_access">Notification access</string>
     <string name="access_granted">Granted</string>
-    <string name="access_missing">Not granted: nothing is captured yet</string>
     <string name="grant">Grant</string>
-    <string name="auto_save">Save confident captures automatically</string>
-    <string name="auto_save_hint">Also skips review for new merchants when a keyword matches. Off: new merchants always wait for you</string>
-    <string name="auto_known">Auto-confirm repeat merchants</string>
-    <string name="auto_known_hint">Merchants you tick &quot;auto-confirm next time&quot; skip review with their category. Others, and new merchants, still wait for you</string>
-    <string name="review_inbox_n">Review captured (%1$d)</string>
-    <string name="supported_apps">Supported: %1$s</string>
     <string name="version_n">Version %1$s</string>
     <string name="setup_sample_source">BCA · now</string>
     <string name="setup_sample_text">Debit transaction Rp 35.000 at KOPI SENJA successful.</string>
@@ -220,6 +203,7 @@
     <string name="statement_failed">Couldn\'t read that file. Try another PDF or a sharper screenshot.</string>
     <string name="statement_none">No transactions found in that file. This layout may not be supported yet.</string>
     <string name="statement_wallet">Add to wallet</string>
+    <string name="import_rupiah_only">Amounts here are read as rupiah, so only rupiah wallets can take them.</string>
     <string name="statement_balance_ok">Checked: opening balance plus these transactions equals the closing balance.</string>
     <string name="statement_balance_off">The balances don\'t add up, so a row may be missing or misread. Compare the totals before confirming.</string>
     <string name="statement_balance_unknown">Couldn\'t check these against the statement\'s balances, so give them a quick look.</string>
@@ -261,6 +245,7 @@
     <string name="bill_take_photo">Take photo</string>
     <string name="bill_from_gallery">From gallery</string>
     <string name="bill_scan_failed">Couldn\'t find any orders. Try a sharper, straighter photo, or type them in.</string>
+    <string name="bill_scan_rupiah_only">Receipt scanning reads rupiah only. Type the amounts in for this wallet.</string>
     <string name="bill_total_ok">Matches the printed total of %1$s.</string>
     <string name="bill_total_off">This adds up to %1$s but the receipt says %2$s. Fix the orders or fees below.</string>
     <string name="bill_total_unknown">Couldn\'t read a printed total, so compare these with the receipt.</string>
@@ -300,7 +285,6 @@
     <string name="bill_delete">Delete bill</string>
     <string name="bill_delete_body">This also removes the transactions it created, so your wallet goes back to how it was.</string>
     <string name="merchant">Merchant / place</string>
-    <string name="merchant_hint">e.g. Kopi Kenangan</string>
     <string name="time">Time</string>
     <string name="statement_home_hint">Read a PDF or screenshot from your bank</string>
     <string name="customize_home">Customise Home</string>
@@ -315,11 +299,9 @@
     <string name="figure_daily_average">Per day</string>
     <string name="figure_vs_last_month">vs last month</string>
     <string name="theme">Theme</string>
-    <string name="theme_system">Same as phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="budget_alerts">Budget alerts</string>
-    <string name="budget_alerts_setting_hint">Get a notification when a budget reaches the levels you set</string>
     <string name="budget_alerts_hint">You\'ll get one notification per level each period.</string>
     <string name="budget_alerts_off_hint">Turn on Budget alerts in Settings to get these notifications.</string>
     <string name="notifications_blocked">Notifications are blocked for this app.</string>
@@ -494,4 +476,45 @@
     <string name="outcome_saved">Saved</string>
     <string name="outcome_duplicate">Already recorded</string>
     <string name="outcome_not_payment">No payment found</string>
-    <string name="outcome_off">Auto-capture was off</string></resources>
+    <string name="outcome_off">Auto-capture was off</string>
+    <string name="currency">Currency</string>
+    <string name="currency_locked">Can\'t change: something already uses this wallet\'s currency (a transaction, budget, bill or recurring item).</string>
+    <string name="totals_currency">Totals currency</string>
+    <plurals name="history_all_months">
+        <item quantity="one">All months · %1$d result</item>
+        <item quantity="other">All months · %1$d results</item>
+    </plurals>
+    <string name="review_ignored">Transaction ignored</string>
+    <string name="undo">Undo</string>
+    <string name="wallet_option_clears">%1$s · %2$s · clears amount</string>
+    <string name="money_section">Money</string>
+    <string name="automation">Automation</string>
+    <string name="more_section">More</string>
+    <string name="home_section">Home screen</string>
+    <string name="totals_currency_short">Totals count only wallets in this currency</string>
+    <string name="capture_title">Auto-capture</string>
+    <string name="state_needs_access">Needs access</string>
+    <plurals name="state_on_apps">
+        <item quantity="one">On · %1$d app</item>
+        <item quantity="other">On · %1$d apps</item>
+    </plurals>
+    <string name="tools">Tools</string>
+    <string name="tools_hint">Split bill, receipts, statements, Excel, insights</string>
+    <string name="to_review">To review</string>
+    <string name="advanced">Advanced</string>
+    <string name="confirm_auto">Confirm automatically</string>
+    <string name="confirm_never">Never</string>
+    <string name="confirm_never_hint">Every capture waits for you</string>
+    <string name="confirm_merchants">Merchants you approved</string>
+    <string name="confirm_merchants_hint">Those you ticked \"auto-confirm next time\"</string>
+    <string name="confirm_confident">Also when confident</string>
+    <string name="confirm_confident_hint">Also when a keyword or the AI check is sure</string>
+    <string name="ai_key_saved_short">Saved ••••%1$s</string>
+    <string name="ai_key_add">Not set</string>
+    <string name="receipts_intro_ai">Pick one or more photos of receipts. Each receipt becomes one expense with the shop, date and total, and you check them before anything is saved. With the AI assistant on, every photo you pick and its text go to your AI provider.</string>
+    <plurals name="receipts_read_by_ai">
+        <item quantity="one">%1$d receipt read with AI</item>
+        <item quantity="other">%1$d receipts read with AI</item>
+    </plurals>
+    <string name="receipts_ai_fallback">Some photos were read on the phone only. %1$s</string>
+</resources>

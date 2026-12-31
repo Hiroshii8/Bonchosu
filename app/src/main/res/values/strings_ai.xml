@@ -2,17 +2,13 @@
 <resources>
     <!-- AI settings -->
     <string name="ai_title">AI assistant</string>
-    <string name="ai_settings_hint">Category check for captures, and money insights</string>
-    <string name="ai_intro">Uses Claude (Anthropic) or Gemini (Google) with your own API key. Everything else in Bonchosu keeps working offline; only the two features below go online, and only while this is on.</string>
     <string name="ai_enable">Use AI</string>
     <string name="ai_enable_hint">Off: nothing is ever sent.</string>
     <string name="ai_what_is_sent_title">What leaves your phone</string>
-    <string name="ai_what_is_sent">• Capture check: each transaction waiting for review (merchant, amount, date, type, and the notification text if you allow it below), plus your category names.\n• Split bill (if on): the receipt photo and its text.
+    <string name="ai_what_is_sent">• Capture check: each transaction waiting for review (merchant, amount, date, type, and the notification text if you allow it below), plus your category names.\n• Receipts in Scan receipts and Split bill (if on): the photo and its text.
 • Insights: monthly totals per category, your top merchants and repeat charges, and budget progress. No single transactions, wallet names, balances or account numbers.\nThe provider you pick processes it under its own terms; Bonchosu keeps no server of its own.</string>
     <string name="ai_key">API key</string>
     <string name="ai_key_hint">Create one at console.anthropic.com → API keys. Usage is billed to your Anthropic account.</string>
-    <string name="ai_key_saved">Key saved (…%1$s)</string>
-    <string name="ai_key_none">No key saved</string>
     <string name="ai_key_save">Save and test</string>
     <string name="ai_key_remove">Remove key</string>
     <string name="ai_key_ok">Key works and is saved.</string>
@@ -25,8 +21,6 @@
     <string name="ai_model_hint">Rough cost: Opus about Rp 500 per check of 10 captures and Rp 1.000 per insights refresh; Haiku well under Rp 50 for either.</string>
     <string name="ai_send_text">Send notification text</string>
     <string name="ai_send_text_hint">Helps a lot with vague merchant names like \"QRIS 12345\". Off: only merchant, amount and date are sent.</string>
-    <string name="ai_auto_confirm">Auto-confirm when the AI is sure</string>
-    <string name="ai_auto_confirm_hint">Off: the AI only suggests a category and you confirm. On: high-confidence answers are confirmed (and remembered) for you.</string>
 
     <!-- Review screen -->
     <string name="ai_note">AI: %1$s · %2$s</string>
@@ -45,7 +39,6 @@
     <string name="ai_outcome_no_key">Add your API key in Settings → AI assistant.</string>
     <string name="ai_outcome_bad_key">Your API key was rejected. Check it in Settings → AI assistant.</string>
     <string name="ai_outcome_no_credit">Your AI account is out of credit. Top up at console.anthropic.com → Billing (or switch to another provider), then try again.</string>
-    <string name="ai_outcome_later">The AI is busy or you\'re offline. It will try again by itself.</string>
     <string name="ai_outcome_failed">That didn\'t work. Try again in a bit.</string>
 
     <!-- Insights -->

@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import java.math.BigDecimal
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
@@ -22,8 +23,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 /** One cell. */
 sealed interface Cell {
     data class Text(val value: String, val bold: Boolean = false) : Cell
-    /** Whole rupiah, shown as 1,250,000. */
-    data class Money(val value: Long, val bold: Boolean = false) : Cell
+    /** Minor units: 1250000 shows as 1,250,000, or as 12,500.00 with [exponent] 2. */
+    data class Money(val value: Long, val bold: Boolean = false, val exponent: Int = 0) : Cell
     /** A plain number; [percent] shows 0.25 as 25%. */
     data class Number(val value: Double, val percent: Boolean = false, val bold: Boolean = false) : Cell
     data class Date(val value: LocalDate) : Cell
@@ -51,6 +52,8 @@ object XlsxWriter {
     private const val S_PERCENT = 4
     private const val S_MONEY_BOLD = 5
     private const val S_NUMBER = 6
+    private const val S_DECIMAL = 7
+    private const val S_DECIMAL_BOLD = 8
 
     fun write(sheets: List<Sheet>, out: OutputStream) {
         require(sheets.isNotEmpty())
@@ -104,7 +107,10 @@ object XlsxWriter {
         Cell.Empty -> null
         is Cell.Text -> if (cell.value.isEmpty()) null else
             """<c r="$ref" t="inlineStr"${if (cell.bold) " s=\"$S_BOLD\"" else ""}><is><t xml:space="preserve">${esc(clean(cell.value))}</t></is></c>"""
-        is Cell.Money -> """<c r="$ref" s="${if (cell.bold) S_MONEY_BOLD else S_MONEY}"><v>${cell.value}</v></c>"""
+        is Cell.Money -> {
+            val style = if (cell.exponent == 0) (if (cell.bold) S_MONEY_BOLD else S_MONEY) else (if (cell.bold) S_DECIMAL_BOLD else S_DECIMAL)
+            """<c r="$ref" s="$style"><v>${BigDecimal.valueOf(cell.value, cell.exponent).toPlainString()}</v></c>"""
+        }
         is Cell.Number -> """<c r="$ref" s="${if (cell.percent) S_PERCENT else S_NUMBER}"><v>${cell.value}</v></c>"""
         is Cell.Date -> """<c r="$ref" s="$S_DATE"><v>${Xlsx.serial(cell.value)}</v></c>"""
     }
@@ -138,7 +144,7 @@ object XlsxWriter {
     private const val ROOT_RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"""
 
     // 0 default · 1 bold · 2 #,##0 · 3 yyyy-mm-dd · 4 0% · 5 bold #,##0 · 6 0.##
-    private const val STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>"""
+    private const val STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>"""
 
     /** "A1"-style reference for 0-based [col] and 1-based [row]. */
     fun ref(col: Int, row: Int): String = Xlsx.columnName(col) + row

@@ -103,6 +103,7 @@ fun CategoriesScreen(nav: NavController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { SegmentedChoice(CategoryType.entries, type, { typeLabel(it) }, { type = it }) }
+            item { Group { NavRow(stringResource(R.string.keywords_title)) { nav.navigate(Routes.KEYWORD_RULES) } } }
             item {
                 SectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     shown.forEachIndexed { i, cat ->

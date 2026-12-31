@@ -30,6 +30,7 @@
     <string name="xl_problem_unknown_wallet">no wallet with that name</string>
     <string name="xl_problem_no_to_wallet">transfer needs a To wallet</string>
     <string name="xl_problem_same_wallet">transfer to the same wallet</string>
+    <string name="xl_problem_currency_mismatch">transfer between wallets in different currencies</string>
     <string name="xl_more_problems">…and %d more</string>
     <string name="xl_new_categories">Create new categories</string>
     <string name="xl_new_categories_hint">%1$s. Off: those entries are saved without a category.</string>
@@ -43,7 +44,7 @@
     </plurals>
     <string name="xl_nothing_to_import">Nothing to import from this file.</string>
     <string name="xl_export_title">Export</string>
-    <string name="xl_export_hint">A Summary sheet (income, spending, net, savings rate, by category, month and wallet) plus every confirmed entry.</string>
+    <string name="xl_export_hint">A Summary sheet (income, spending, net, savings rate, by category, month and wallet) plus every confirmed entry. Wallets that aren\'t in your totals currency are left out.</string>
     <string name="xl_export_button">Export to Excel</string>
     <string name="xl_range_this_month">This month</string>
     <string name="xl_range_last_month">Last month</string>

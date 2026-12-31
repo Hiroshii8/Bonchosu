@@ -50,7 +50,8 @@ backup/             backup file format and restore
 AppContainer        manual dependency injection
 ```
 
-- Money is whole rupiah in `Long`, never floats.
+- Money is whole minor units in `Long` (rupiah, or cents for USD), never floats. Amounts in different currencies are
+  never added or moved between wallets (`data/WalletCurrency`).
 - Balances are computed in SQL from the starting balance plus confirmed transactions, so they can't drift.
 - Anything read automatically is saved as `PENDING_REVIEW` and doesn't touch balances or budgets until confirmed.
 
@@ -60,7 +61,7 @@ AppContainer        manual dependency injection
 First match wins:
 
 1. **Learned**: a merchant you confirmed or fixed before (`merchant_rules`, written on confirm).
-2. **Your keyword rules** (`keyword_rules`, Settings → Manage → Keyword rules). Whole words, matched against the
+2. **Your keyword rules** (`keyword_rules`, Settings → Categories → Keyword rules). Whole words, matched against the
    merchant and the raw text, only for the category's side (expense/income). The longest matching word wins.
    Adding a rule also fills in review items that still have no category.
 3. **Built-in word lists** for the default categories.
@@ -106,7 +107,7 @@ by Room as usual. Everything in the database, keyword rules included, is part of
 ## Database changes
 
 Schemas are exported to `app/schemas`. Every schema change needs a migration, because there's deliberately no
-destructive fallback (version 4 added `keyword_rules`). Run `MigrationTest` without `connectedAndroidTest`, which
+destructive fallback (version 7 added a currency to bills and budgets). Run `MigrationTest` without `connectedAndroidTest`, which
 uninstalls the app and wipes its data:
 
 ```

@@ -2,17 +2,13 @@
 <resources>
     <!-- Pengaturan AI -->
     <string name="ai_title">Asisten AI</string>
-    <string name="ai_settings_hint">Cek kategori transaksi tercatat, dan insight keuangan</string>
-    <string name="ai_intro">Memakai Claude (Anthropic) atau Gemini (Google) dengan API key milikmu sendiri. Fitur Bonchosu lain tetap jalan offline; hanya dua fitur di bawah yang online, dan hanya saat ini dinyalakan.</string>
     <string name="ai_enable">Pakai AI</string>
     <string name="ai_enable_hint">Mati: tidak ada data yang dikirim.</string>
     <string name="ai_what_is_sent_title">Data yang keluar dari HP-mu</string>
-    <string name="ai_what_is_sent">• Cek transaksi: tiap transaksi yang menunggu dicek (merchant, jumlah, tanggal, jenis, dan teks notifikasi kalau kamu izinkan di bawah), plus nama kategori kamu.\n• Split bill (kalau nyala): foto struk dan teksnya.
+    <string name="ai_what_is_sent">• Cek transaksi: tiap transaksi yang menunggu dicek (merchant, jumlah, tanggal, jenis, dan teks notifikasi kalau kamu izinkan di bawah), plus nama kategori kamu.\n• Struk di Scan struk dan Split bill (kalau nyala): foto dan teksnya.
 • Insight: total bulanan per kategori, merchant teratas dan tagihan rutin, serta progres anggaran. Tanpa transaksi satuan, nama dompet, saldo atau nomor rekening.\nPenyedia yang kamu pilih memprosesnya sesuai ketentuannya sendiri; Bonchosu tidak punya server sendiri.</string>
     <string name="ai_key">API key</string>
     <string name="ai_key_hint">Buat di console.anthropic.com → API keys. Pemakaian ditagih ke akun Anthropic kamu.</string>
-    <string name="ai_key_saved">Key tersimpan (…%1$s)</string>
-    <string name="ai_key_none">Belum ada key</string>
     <string name="ai_key_save">Simpan dan tes</string>
     <string name="ai_key_remove">Hapus key</string>
     <string name="ai_key_ok">Key berfungsi dan sudah tersimpan.</string>
@@ -25,8 +21,6 @@
     <string name="ai_model_hint">Perkiraan biaya: Opus sekitar Rp 500 per cek 10 transaksi dan Rp 1.000 per refresh insight; Haiku jauh di bawah Rp 50 untuk keduanya.</string>
     <string name="ai_send_text">Kirim teks notifikasi</string>
     <string name="ai_send_text_hint">Sangat membantu untuk merchant yang namanya nggak jelas, misalnya \"QRIS 12345\". Mati: hanya merchant, jumlah dan tanggal yang dikirim.</string>
-    <string name="ai_auto_confirm">Konfirmasi otomatis kalau AI yakin</string>
-    <string name="ai_auto_confirm_hint">Mati: AI cuma menyarankan kategori, kamu yang konfirmasi. Nyala: jawaban yang sangat yakin langsung dikonfirmasi (dan diingat).</string>
 
     <!-- Layar cek -->
     <string name="ai_note">AI: %1$s · %2$s</string>
@@ -44,7 +38,6 @@
     <string name="ai_outcome_no_key">Tambahkan API key di Pengaturan → Asisten AI.</string>
     <string name="ai_outcome_bad_key">API key kamu ditolak. Cek di Pengaturan → Asisten AI.</string>
     <string name="ai_outcome_no_credit">Saldo kredit akun AI kamu habis. Isi ulang di console.anthropic.com → Billing (atau ganti penyedia), lalu coba lagi.</string>
-    <string name="ai_outcome_later">AI lagi sibuk atau kamu offline. Nanti dicoba lagi otomatis.</string>
     <string name="ai_outcome_failed">Belum berhasil. Coba lagi sebentar lagi.</string>
 
     <!-- Insight -->

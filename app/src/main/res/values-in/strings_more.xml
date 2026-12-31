@@ -39,8 +39,8 @@
     <string name="bill_read_by_ai">✨ Dibaca asisten AI dari foto. Tetap cek nama dan harga sebelum dibagi.</string>
     <string name="bill_read_by_phone_ai_failed">Hanya dibaca di HP. AI: %1$s</string>
     <string name="bill_read_by_phone_better">Hasil baca di HP lebih cocok dengan total di struk dibanding hasil AI, jadi itu yang ditampilkan.</string>
-    <string name="ai_receipts">Baca struk split bill dengan AI</string>
-    <string name="ai_receipts_hint">Mengirim foto struk dan teks OCR-nya, supaya item, pajak, servis dan diskon lebih akurat. Mati: hanya dibaca di HP.</string>
+    <string name="ai_receipts">Baca struk dengan AI</string>
+    <string name="ai_receipts_hint">Untuk Scan struk dan Split bill: mengirim tiap foto yang kamu pilih dan teks OCR-nya, supaya bacaannya lebih akurat. Mati: hanya dibaca di HP.</string>
     <string name="bill_receipt_intro_ai">Scan struk atau ketik pesanannya. Dengan asisten AI menyala, foto dan teksnya dikirim ke penyedia AI kamu supaya item, pajak dan biaya terbaca lebih akurat; foto dihapus dari HP ini setelah dibaca.</string>
     <string name="ai_outcome_secure_connection">Koneksi aman gagal dibuat. Ada yang menyadap HTTPS di jaringan ini (antivirus, VPN atau proxy kantor). Coba jaringan lain.</string>
 </resources>

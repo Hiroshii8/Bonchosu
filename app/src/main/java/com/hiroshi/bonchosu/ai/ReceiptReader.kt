@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
-/** A receipt reading for the split bill, who made it, and why the AI wasn't used when it wasn't. */
+/** A receipt reading, who made it, and why the AI wasn't used when it wasn't. */
 data class ReceiptReading(
     val receipt: ParsedReceipt,
     val source: ReceiptAi.Source,
@@ -27,7 +27,7 @@ data class ReceiptReading(
 )
 
 /**
- * Reads a receipt for a split bill: the phone's OCR always runs first (offline, and it helps the AI with small print);
+ * Reads a receipt for Split bill and Scan receipts: the phone's OCR always runs first (offline, and it helps the AI with small print);
  * with the AI assistant on, the photo and that text go to Claude or Gemini, and the reading that matches the printed
  * total wins. Any AI trouble just means the phone's reading is used.
  */
@@ -38,11 +38,12 @@ class ReceiptReader(
     private val ai: AiClient,
     private val keys: AiKeyStore,
 ) {
-    suspend fun read(uri: Uri): ReceiptReading = withContext(Dispatchers.IO) {
+    /** [useAi] = false reads on the phone only, e.g. after the AI has just failed for a reason that will repeat. */
+    suspend fun read(uri: Uri, useAi: Boolean = true): ReceiptReading = withContext(Dispatchers.IO) {
         val lines = ocr.readImage(uri)
         val phone = ReceiptParser.parse(lines)
         val s = settings.current()
-        if (!s.aiEnabled || !s.aiReceipts) return@withContext ReceiptReading(phone, ReceiptAi.Source.PHONE, null)
+        if (!useAi || !s.aiEnabled || !s.aiReceipts) return@withContext ReceiptReading(phone, ReceiptAi.Source.PHONE, null)
         if (!keys.hasKey(s.aiModel.provider)) return@withContext ReceiptReading(phone, ReceiptAi.Source.PHONE, AiOutcome.NO_KEY)
 
         val image = runCatching { jpeg(uri) }.onFailure { AiLog.w("receipt: photo could not be prepared", it) }.getOrNull()

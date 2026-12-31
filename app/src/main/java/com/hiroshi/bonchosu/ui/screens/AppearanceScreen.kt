@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.hiroshi.bonchosu.ui.Routes
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.Money
@@ -80,6 +81,7 @@ class AppearanceViewModel(private val c: AppContainer) : ViewModel() {
     fun setDynamic(on: Boolean) = viewModelScope.launch { c.settings.setDynamicColor(on) }
     fun setAccent(accent: AccentColor) = viewModelScope.launch { c.settings.setAccent(accent) }
     fun setSize(size: UiSize) = viewModelScope.launch { c.settings.setUiSize(size) }
+    fun setHideBalances(on: Boolean) = viewModelScope.launch { c.settings.setHideBalances(on) }
 }
 
 @Composable
@@ -157,6 +159,16 @@ fun AppearanceScreen(nav: NavController) {
                     stringResource(if (s.dynamicColor && dynamicColorSupported) R.string.accent_dynamic_hint else R.string.accent_hint),
                     color = Brand.Muted, fontSize = 15.sp,
                 )
+            }
+            item { Overline(stringResource(R.string.home_section), Modifier.padding(top = 10.dp)) }
+            item {
+                Group {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        SwitchRow(stringResource(R.string.hide_balances), stringResource(R.string.hide_balances_hint), s.hideBalances) { vm.setHideBalances(it) }
+                    }
+                    Line()
+                    NavRow(stringResource(R.string.customize_home)) { nav.navigate(Routes.HOME_CUSTOMIZE) }
+                }
             }
         }
     }

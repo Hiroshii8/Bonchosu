@@ -28,6 +28,11 @@ android {
         }
     }
 
+    packaging {
+        // Post-quantum crypto tables from BouncyCastle (pulled in by PDFBox): over 4 MB, never used to open a PDF.
+        resources.excludes += "org/bouncycastle/pqc/**"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

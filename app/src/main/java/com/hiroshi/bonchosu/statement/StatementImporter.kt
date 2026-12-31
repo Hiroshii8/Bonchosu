@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.statement
 
+import com.hiroshi.bonchosu.data.takesRupiah
 import androidx.room.withTransaction
 import com.hiroshi.bonchosu.capture.MerchantKey
 import com.hiroshi.bonchosu.core.Periods
@@ -39,6 +40,7 @@ class StatementImporter(
 
     /** [source] says where the rows came from: IMPORT for statements, RECEIPT for scanned receipts. */
     suspend fun import(walletId: Long, rows: List<StatementRow>, source: TxSource = TxSource.IMPORT) {
+        require(db.walletDao().get(walletId)?.takesRupiah == true) { "statements and receipts are read as rupiah" }
         val hints = transactions.categoryHints()
         val autoKnown = settings.current().autoConfirmKnownMerchants
         db.withTransaction {

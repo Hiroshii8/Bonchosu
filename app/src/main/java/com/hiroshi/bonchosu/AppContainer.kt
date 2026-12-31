@@ -1,6 +1,8 @@
 package com.hiroshi.bonchosu
 
 import android.content.Context
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.hiroshi.bonchosu.ai.AiCheck
 import com.hiroshi.bonchosu.ai.AiKeyStore
 import com.hiroshi.bonchosu.ai.AiClient
@@ -40,7 +42,9 @@ class AppContainer(context: Context) {
 
     val wallets by lazy { WalletRepository(db) }
     val categories by lazy { CategoryRepository(db) }
-    val transactions by lazy { TransactionRepository(db) }
+    val transactions by lazy {
+        TransactionRepository(db, settings.settings.map { it.baseCurrency }.distinctUntilChanged())
+    }
     val keywordRules by lazy { KeywordRuleRepository(db, transactions) }
     val budgets by lazy { BudgetRepository(db, transactions) }
     val recurring by lazy { RecurringRepository(db) }

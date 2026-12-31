@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.data.takesRupiah
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,6 +51,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.ai.AiOutcome
+import com.hiroshi.bonchosu.bill.ReceiptAi
 import com.hiroshi.bonchosu.bill.ReceiptScan
 import com.hiroshi.bonchosu.core.Periods
 import com.hiroshi.bonchosu.data.db.TxSource
@@ -59,6 +62,7 @@ import com.hiroshi.bonchosu.statement.PasswordRequiredException
 import com.hiroshi.bonchosu.statement.StatementParser
 import com.hiroshi.bonchosu.statement.StatementRow
 import com.hiroshi.bonchosu.ui.Routes
+import com.hiroshi.bonchosu.ui.components.Notice
 import com.hiroshi.bonchosu.ui.components.DropdownField
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
@@ -71,6 +75,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,12 +104,19 @@ data class StatementImportUi(
     val imported: Boolean = false,
     /** Receipts only: photos that didn't look like a receipt. */
     val skipped: Int = 0,
+    /** Receipts only: how many were read by the AI. */
+    val readByAi: Int = 0,
+    /** Receipts only: why the AI couldn't be used for at least one photo. */
+    val aiProblem: AiOutcome? = null,
 )
 
 /** One screen, two jobs: bank statements (PDF or screenshots), or [receipts] (several photos, one expense each). */
 class StatementImportViewModel(private val c: AppContainer, private val receipts: Boolean) : ViewModel() {
     val ui = MutableStateFlow(StatementImportUi())
     private var pendingUris: List<Uri> = emptyList()
+
+    /** Receipt photos also go to the AI assistant (it's on, with receipts allowed). */
+    val aiReading = c.settings.settings.map { it.aiEnabled && it.aiReceipts }
 
     fun read(uris: List<Uri>, password: String? = null) {
         if (uris.isEmpty()) return
@@ -140,9 +152,26 @@ class StatementImportViewModel(private val c: AppContainer, private val receipts
 
     /** Each photo is read on its own; photos that aren't receipts are skipped and counted. */
     private suspend fun readReceipts(uris: List<Uri>): StatementImportUi {
+        var useAi = true
+        var readByAi = 0
+        var aiProblem: AiOutcome? = null
         val found = withContext(Dispatchers.IO) {
             uris.mapNotNull { uri ->
-                runCatching { ReceiptScan.read(c.ocr.readImage(uri), photoDate(uri)) }.getOrNull()
+                try {
+                    val reading = c.receipts.read(uri, useAi)
+                    reading.aiOutcome?.let {
+                        aiProblem = it
+                        // These would fail the same way for every other photo, so don't keep trying.
+                        if (it != AiOutcome.FAILED && it != AiOutcome.TRY_LATER) useAi = false
+                    }
+                    ReceiptScan.from(reading.receipt, photoDate(uri))?.also {
+                        if (reading.source == ReceiptAi.Source.AI) readByAi++
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null // unreadable photo: counted as skipped
+                }
             }
         }.sortedBy { it.row.date }
         val rows = found.map { it.row }
@@ -158,6 +187,8 @@ class StatementImportViewModel(private val c: AppContainer, private val receipts
             },
             walletId = wallet?.id,
             skipped = uris.size - found.size,
+            readByAi = readByAi,
+            aiProblem = aiProblem,
         )
     }
 
@@ -174,9 +205,9 @@ class StatementImportViewModel(private val c: AppContainer, private val receipts
     fun submitPassword(password: String) = read(pendingUris, password)
     fun cancelPassword() { ui.value = StatementImportUi() }
 
-    /** A wallet named in the descriptions wins (e.g. the "Superbank" wallet), else the first one. */
+    /** A rupiah wallet named in the descriptions wins (e.g. the "Superbank" wallet), else the first one. */
     private suspend fun pickWallet(rows: List<StatementRow>): WalletEntity? {
-        val wallets = c.wallets.observeActive().first()
+        val wallets = c.wallets.observeActive().first().filter { it.takesRupiah }
         val text = rows.joinToString(" ") { it.rawText }.lowercase()
         return wallets.firstOrNull { it.name.lowercase() in text } ?: wallets.firstOrNull()
     }
@@ -218,6 +249,7 @@ class StatementImportViewModel(private val c: AppContainer, private val receipts
 fun StatementImportScreen(nav: NavController, receipts: Boolean = false) {
     val c = appContainer()
     val vm: StatementImportViewModel = viewModel { StatementImportViewModel(c, receipts) }
+    val aiReading by vm.aiReading.collectAsStateWithLifecycle(false)
     val s by vm.ui.collectAsStateWithLifecycle()
     val wallets by rememberWallets(c)
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.read(it) }
@@ -244,7 +276,7 @@ fun StatementImportScreen(nav: NavController, receipts: Boolean = false) {
                         Text(stringResource(R.string.statement_reading), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                s.rows.isEmpty() -> PickPrompt(s, receipts, pick)
+                s.rows.isEmpty() -> PickPrompt(s, receipts, aiReading, pick)
                 else -> Preview(s, receipts, wallets, vm, pick)
             }
         }
@@ -254,10 +286,15 @@ fun StatementImportScreen(nav: NavController, receipts: Boolean = false) {
 private const val MAX_RECEIPTS = 30
 
 @Composable
-private fun PickPrompt(s: StatementImportUi, receipts: Boolean, pick: () -> Unit) {
+private fun PickPrompt(s: StatementImportUi, receipts: Boolean, aiReading: Boolean, pick: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(if (receipts) R.string.receipts_intro else R.string.statement_intro), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        Text(stringResource(R.string.statement_privacy), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        val intro = when {
+            !receipts -> R.string.statement_intro
+            aiReading -> R.string.receipts_intro_ai
+            else -> R.string.receipts_intro
+        }
+        Text(stringResource(intro), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        if (!(receipts && aiReading)) Text(stringResource(R.string.statement_privacy), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         if (s.failed) Notice(stringResource(R.string.statement_failed), warning = true)
         if (s.nothingFound) Notice(stringResource(if (receipts) R.string.receipts_none else R.string.statement_none), warning = true)
         Button(onClick = pick, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -271,6 +308,7 @@ private fun Preview(s: StatementImportUi, receipts: Boolean, wallets: List<Walle
     val selected = s.rows.count { it.selected }
     val uncertain = s.rows.count { it.selected && !it.row.typeCertain }
     val duplicates = s.rows.count { it.duplicate }
+    val rupiahWallets = wallets.filter { it.takesRupiah }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -281,14 +319,19 @@ private fun Preview(s: StatementImportUi, receipts: Boolean, wallets: List<Walle
             item {
                 DropdownField(
                     label = stringResource(R.string.statement_wallet),
-                    options = wallets,
-                    selected = wallets.firstOrNull { it.id == s.walletId },
+                    options = rupiahWallets,
+                    selected = rupiahWallets.firstOrNull { it.id == s.walletId },
                     optionLabel = { it.name },
                     onSelect = { vm.setWallet(it.id) },
                 )
             }
+            if (rupiahWallets.size < wallets.size) item { Notice(stringResource(R.string.import_rupiah_only), warning = rupiahWallets.isEmpty()) }
             if (receipts) {
                 item { Notice(stringResource(R.string.receipts_check), warning = false) }
+                if (s.readByAi > 0) item { Notice(pluralStringResource(R.plurals.receipts_read_by_ai, s.readByAi, s.readByAi), warning = false) }
+                s.aiProblem?.let { problem ->
+                    item { Notice(stringResource(R.string.receipts_ai_fallback, stringResource(aiOutcomeText(problem))), warning = true) }
+                }
                 if (s.skipped > 0) item { Notice(pluralStringResource(R.plurals.receipts_skipped, s.skipped, s.skipped), warning = true) }
             } else when (s.balancesMatch) {
                 true -> item { Notice(stringResource(R.string.statement_balance_ok), warning = false) }
@@ -341,20 +384,6 @@ private fun RowCard(p: PreviewRow, onToggle: () -> Unit, onFlip: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Notice(text: String, warning: Boolean) {
-    Surface(
-        color = if (warning) MaterialTheme.colorScheme.errorContainer else Brand.AccentSoft,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
-            color = if (warning) MaterialTheme.colorScheme.onErrorContainer else Brand.Accent,
-        )
     }
 }
 
