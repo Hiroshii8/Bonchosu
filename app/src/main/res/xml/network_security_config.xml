@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release builds trust only the system's certificates (Android's default).
+  Debug builds also trust certificates installed by the user, so the emulator can reach the AI providers through
+  the development PC's HTTPS-scanning antivirus (Avast installs its own root). debug-overrides is ignored in release.
+-->
+<network-security-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

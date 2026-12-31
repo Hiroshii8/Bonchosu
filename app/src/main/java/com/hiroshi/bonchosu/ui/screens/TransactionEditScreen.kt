@@ -2,6 +2,10 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.data.startingWallet
+import com.hiroshi.bonchosu.data.walletChoices
+import com.hiroshi.bonchosu.data.money
+import com.hiroshi.bonchosu.data.canTransfer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.WalletEntity
 import com.hiroshi.bonchosu.ui.components.DatePickerPopup
@@ -137,6 +142,7 @@ import com.hiroshi.bonchosu.ui.theme.Brand
 import com.hiroshi.bonchosu.ui.txTypeLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -183,7 +189,8 @@ class TransactionEditViewModel(private val c: AppContainer) : ViewModel() {
                 )
             } else {
                 val type = TxType.entries.firstOrNull { it.name == initialType } ?: TxType.EXPENSE
-                TxForm(loaded = true, type = type, walletId = c.db.walletDao().firstActive()?.id)
+                val wallets = c.db.walletDao().observeEverything().first()
+                TxForm(loaded = true, type = type, walletId = startingWallet(wallets, c.settings.current().lastWalletId)?.id)
             }
         }
     }
@@ -208,6 +215,10 @@ class TransactionEditViewModel(private val c: AppContainer) : ViewModel() {
         if (error != null) { _form.update { it.copy(error = error) }; return }
 
         viewModelScope.launch {
+            if (f.type == TxType.TRANSFER && !c.wallets.canTransfer(f.walletId!!, f.toWalletId!!)) {
+                _form.update { it.copy(error = R.string.error_transfer_currency) }
+                return@launch
+            }
             val zone = Periods.zone()
             val occurredAt = LocalDateTime.of(f.date, f.time).atZone(zone).toInstant().toEpochMilli()
             val base = f.original ?: TransactionEntity(type = f.type, amount = amount, walletId = f.walletId!!, occurredAt = occurredAt)
@@ -238,6 +249,7 @@ class TransactionEditViewModel(private val c: AppContainer) : ViewModel() {
             }
 
             c.transactions.save(tx)
+            if (f.id == 0L) c.settings.setLastWalletId(tx.walletId)
             if (f.pending || tx.source == TxSource.NOTIFICATION) c.transactions.learn(tx)
             onDone()
         }
@@ -256,7 +268,13 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
     LaunchedEffect(id) { vm.load(id, initialType) }
     val f by vm.form.collectAsStateWithLifecycle()
     val categories by rememberCategories(c)
-    val wallets by rememberWallets(c)
+    // Archived wallets too: an old entry still needs its wallet's currency.
+    val walletFlow = remember(c) { c.db.walletDao().observeEverything() }
+    val allWallets by walletFlow.collectAsStateWithLifecycle(emptyList())
+    val wallets = walletChoices(allWallets, f.walletId)
+    val hasAmount = (f.digits.toLongOrNull() ?: 0L) > 0
+    // The amount is in the source wallet's currency; a transfer can only go to a wallet in that same currency.
+    val fromCurrency = Currency.fromCode(allWallets.firstOrNull { it.id == f.walletId }?.currency)
     var confirmDelete by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
@@ -292,7 +310,7 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
 
             SegmentedChoice(TxType.entries, f.type, { txTypeLabel(it) }, vm::setType)
 
-            AmountDisplay(f)
+            AmountDisplay(f, fromCurrency)
 
             if (f.type != TxType.TRANSFER) {
                 val wanted = if (f.type == TxType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
@@ -309,10 +327,27 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
                     Icons.Outlined.AccountBalanceWallet,
                     stringResource(if (f.type == TxType.TRANSFER) R.string.from_wallet else R.string.wallet),
                     wallets, f.walletId,
-                ) { w -> vm.edit { it.copy(walletId = w.id) } }
+                    optionLabel = { w ->
+                        // Another currency is tagged: the same digits would mean a different amount, so they're cleared.
+                        when {
+                            w.money == fromCurrency -> w.name
+                            hasAmount -> stringResource(R.string.wallet_option_clears, w.name, w.money.code)
+                            else -> w.name + " · " + w.money.code
+                        }
+                    },
+                ) { w ->
+                    vm.edit { form ->
+                        // Drop the destination of a transfer when it no longer fits the new source.
+                        val to = allWallets.firstOrNull { it.id == form.toWalletId }
+                        form.copy(
+                            walletId = w.id, toWalletId = to?.takeIf { canTransfer(w, it) }?.id,
+                            digits = if (w.money == fromCurrency) form.digits else "",
+                        )
+                    }
+                }
                 if (f.type == TxType.TRANSFER) {
                     DetailDivider()
-                    WalletRow(Icons.Outlined.SubdirectoryArrowRight, stringResource(R.string.to_wallet), wallets.filter { it.id != f.walletId }, f.toWalletId) { w ->
+                    WalletRow(Icons.Outlined.SubdirectoryArrowRight, stringResource(R.string.to_wallet), allWallets.filter { (!it.archived || it.id == f.toWalletId) && it.id != f.walletId && it.money == fromCurrency }, f.toWalletId) { w ->
                         vm.edit { it.copy(toWalletId = w.id) }
                     }
                 }
@@ -346,7 +381,6 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
                     }
                 }
             }
-
             f.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             Spacer(Modifier.height(4.dp))
         }
@@ -382,12 +416,12 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
 
 /** "Amount" over a big "−Rp 45.000" (sign by type, so meaning doesn't rely on colour). */
 @Composable
-private fun AmountDisplay(f: TxForm) {
+private fun AmountDisplay(f: TxForm, currency: Currency) {
     val amount = f.digits.toLongOrNull() ?: 0L
     val text = when (f.type) {
-        TxType.EXPENSE -> Money.format(-amount).takeIf { amount > 0 } ?: Money.format(0)
-        TxType.INCOME -> "+" + Money.format(amount)
-        TxType.TRANSFER -> Money.format(amount)
+        TxType.EXPENSE -> Money.format(-amount, currency).takeIf { amount > 0 } ?: Money.format(0, currency)
+        TxType.INCOME -> "+" + Money.format(amount, currency)
+        TxType.TRANSFER -> Money.format(amount, currency)
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.amount), color = Brand.Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -499,7 +533,11 @@ private fun InlineInput(value: String, placeholder: String, onChange: (String) -
 }
 
 @Composable
-private fun WalletRow(icon: ImageVector, label: String, wallets: List<WalletEntity>, selectedId: Long?, onPick: (WalletEntity) -> Unit) {
+private fun WalletRow(
+    icon: ImageVector, label: String, wallets: List<WalletEntity>, selectedId: Long?,
+    optionLabel: @Composable (WalletEntity) -> String = { it.name },
+    onPick: (WalletEntity) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         DetailRow(icon, label, onClick = { open = true }) {
@@ -508,7 +546,7 @@ private fun WalletRow(icon: ImageVector, label: String, wallets: List<WalletEnti
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.align(Alignment.CenterEnd)) {
             wallets.forEach { w ->
-                DropdownMenuItem(text = { Text(w.name, fontWeight = if (w.id == selectedId) FontWeight.ExtraBold else FontWeight.Normal) }, onClick = { onPick(w); open = false })
+                DropdownMenuItem(text = { Text(optionLabel(w), fontWeight = if (w.id == selectedId) FontWeight.ExtraBold else FontWeight.Normal) }, onClick = { onPick(w); open = false })
             }
         }
     }
@@ -586,25 +624,3 @@ object Keypad {
     }
 }
 
-@Composable
-fun CategoryGrid(categories: List<CategoryEntity>, selectedId: Long?, onPick: (CategoryEntity) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        categories.forEach { cat ->
-            val selected = cat.id == selectedId
-            val label = categoryLabel(cat)
-            Surface(
-                onClick = { onPick(cat) },
-                shape = RoundedCornerShape(14.dp),
-                color = Brand.Surface,
-                border = BorderStroke(2.dp, if (selected) Brand.Accent else androidx.compose.ui.graphics.Color.Transparent),
-                modifier = Modifier.width(84.dp),
-            ) {
-                Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CategoryBadge(label, cat.colorIndex, size = 36.dp)
-                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-        }
-    }
-}

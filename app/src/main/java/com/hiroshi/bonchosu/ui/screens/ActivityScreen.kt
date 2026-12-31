@@ -2,6 +2,8 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.core.flowsByCurrency
+import com.hiroshi.bonchosu.core.MoneyFlow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.core.DateRange
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.PeriodKind
 import com.hiroshi.bonchosu.core.Periods
@@ -74,6 +78,7 @@ import com.hiroshi.bonchosu.ui.theme.Brand
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -91,20 +96,26 @@ data class ActivityFilter(
     val kind: HistoryKind = HistoryKind.ALL,
 )
 
-data class DayGroup(val date: LocalDate, val rows: List<TransactionRow>, val net: Long)
+data class DayGroup(val date: LocalDate, val rows: List<TransactionRow>, val flows: List<MoneyFlow>)
 
 data class ActivityState(
     val filter: ActivityFilter = ActivityFilter(),
     val days: List<DayGroup> = emptyList(),
-    val inflow: Long = 0,
-    val outflow: Long = 0,
+    /** Totals for everything shown, one per currency. */
+    val flows: List<MoneyFlow> = emptyList(),
+    /** How many transactions are shown. */
+    val count: Int = 0,
 )
 
 class ActivityViewModel(c: AppContainer) : ViewModel() {
-    private val filter = MutableStateFlow(ActivityFilter())
+    private val mutableFilter = MutableStateFlow(ActivityFilter())
+    /** What the controls show. Separate from [state], which lags while the database answers, and typing can't. */
+    val filter = mutableFilter.asStateFlow()
 
-    val state = filter.flatMapLatest { f ->
-        val range = Periods.of(PeriodKind.MONTH, LocalDate.now(), f.monthOffset)
+    val state = mutableFilter.flatMapLatest { f ->
+        // A search looks through every month; otherwise the list is one month.
+        val range = if (f.query.isBlank()) Periods.of(PeriodKind.MONTH, LocalDate.now(), f.monthOffset)
+        else DateRange(Long.MIN_VALUE, Long.MAX_VALUE)
         c.transactions.observe(range, f.walletId, f.query.trim()).map { rows ->
             val shown = rows.filter { r ->
                 when (f.kind) {
@@ -118,21 +129,15 @@ class ActivityViewModel(c: AppContainer) : ViewModel() {
             ActivityState(
                 filter = f,
                 days = shown.groupBy { Periods.toDate(it.occurredAt) }.map { (date, list) ->
-                    DayGroup(date, list, list.sumOf { netOf(it) })
+                    DayGroup(date, list, flowsByCurrency(list))
                 },
-                inflow = shown.filter { it.type == TxType.INCOME }.sumOf { it.amount },
-                outflow = shown.filter { it.type == TxType.EXPENSE }.sumOf { it.amount },
+                flows = flowsByCurrency(shown).ifEmpty { listOf(MoneyFlow(c.transactions.currentBaseCurrency(), 0, 0)) },
+                count = shown.size,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityState())
 
-    fun setFilter(change: (ActivityFilter) -> ActivityFilter) = filter.update(change)
-
-    private fun netOf(r: TransactionRow) = when (r.type) {
-        TxType.INCOME -> r.amount
-        TxType.EXPENSE -> -r.amount
-        TxType.TRANSFER -> 0L
-    }
+    fun setFilter(change: (ActivityFilter) -> ActivityFilter) = mutableFilter.update(change)
 }
 
 @Composable
@@ -141,9 +146,10 @@ fun ActivityScreen(nav: NavController) {
     val vm: ActivityViewModel = viewModel { ActivityViewModel(c) }
     val s by vm.state.collectAsStateWithLifecycle()
     val wallets by rememberWallets(c)
-    val f = s.filter
+    val f by vm.filter.collectAsStateWithLifecycle()
     var showFilters by remember { mutableStateOf(false) }
-    val filtered = f.walletId != null || f.monthOffset != 0
+    val filtered = f.walletId != null
+    val searching = f.query.isNotBlank()
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(stringResource(R.string.tab_activity)) {
@@ -159,20 +165,37 @@ fun ActivityScreen(nav: NavController) {
         ) {
             item { SearchBox(f.query) { q -> vm.setFilter { it.copy(query = q) } } }
             item {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    if (searching) {
+                        Text(
+                            pluralStringResource(R.plurals.history_all_months, s.count, s.count),
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        )
+                    } else {
+                        PeriodSwitcher(
+                            label = formatMonth(LocalDate.now().plusMonths(f.monthOffset.toLong())),
+                            onPrev = { vm.setFilter { it.copy(monthOffset = it.monthOffset - 1) } },
+                            onNext = { vm.setFilter { it.copy(monthOffset = (it.monthOffset + 1).coerceAtMost(0)) } },
+                            nextEnabled = f.monthOffset < 0,
+                        )
+                    }
+                    s.flows.forEach { flow ->
+                        Text(
+                            stringResource(R.string.in_out, "+" + Money.format(flow.inflow, flow.currency), Money.format(-flow.outflow, flow.currency)),
+                            color = Brand.Muted, fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+            item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HistoryKind.entries.forEach { k ->
                         FilterPill(kindLabel(k), selected = f.kind == k, onClick = { vm.setFilter { it.copy(kind = k) } })
                     }
                 }
             }
-            if (filtered) {
-                item {
-                    Text(
-                        formatMonth(LocalDate.now().plusMonths(f.monthOffset.toLong())) +
-                            (wallets.firstOrNull { it.id == f.walletId }?.let { " · ${it.name}" } ?: ""),
-                        color = Brand.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
+            wallets.firstOrNull { it.id == f.walletId }?.let { wallet ->
+                item { Text(wallet.name, color = Brand.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             }
             if (s.days.isEmpty()) {
                 item { EmptyState(stringResource(R.string.no_transactions_filter)) }
@@ -181,7 +204,7 @@ fun ActivityScreen(nav: NavController) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
                         Text(dayLabel(day.date), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Brand.Muted, modifier = Modifier.weight(1f))
-                        Text(Money.formatSigned(day.net), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Brand.Muted)
+                        Text(day.flows.joinToString(" · ") { Money.formatSigned(it.net, it.currency) }, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Brand.Muted)
                     }
                     TransactionGroup(day.rows, onClick = { nav.navigate(Routes.tx(it.id)) })
                 }
@@ -193,11 +216,6 @@ fun ActivityScreen(nav: NavController) {
         ModalBottomSheet(onDismissRequest = { showFilters = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Brand.Surface) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.filters), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-                PeriodSwitcher(
-                    label = formatMonth(LocalDate.now().plusMonths(f.monthOffset.toLong())),
-                    onPrev = { vm.setFilter { it.copy(monthOffset = it.monthOffset - 1) } },
-                    onNext = { vm.setFilter { it.copy(monthOffset = (it.monthOffset + 1).coerceAtMost(0)) } },
-                )
                 val all = WalletEntity(id = -1, name = stringResource(R.string.all_wallets), type = WalletType.OTHER)
                 DropdownField(
                     label = stringResource(R.string.wallet),
@@ -205,10 +223,6 @@ fun ActivityScreen(nav: NavController) {
                     selected = wallets.firstOrNull { it.id == f.walletId } ?: all,
                     optionLabel = { it.name },
                     onSelect = { w -> vm.setFilter { it.copy(walletId = w.id.takeIf { id -> id > 0 }) } },
-                )
-                Text(
-                    stringResource(R.string.in_out, "+" + Money.format(s.inflow), Money.format(-s.outflow)),
-                    color = Brand.Muted, fontSize = 14.sp,
                 )
             }
         }

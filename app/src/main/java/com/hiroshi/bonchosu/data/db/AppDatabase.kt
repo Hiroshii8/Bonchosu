@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.data.db
 
+import androidx.room.migration.AutoMigrationSpec
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -24,11 +25,19 @@ import com.hiroshi.bonchosu.R
         BillItemShareEntity::class,
         BillChargeEntity::class,
         KeywordRuleEntity::class,
+        AiReviewEntity::class,
+        AiInsightEntity::class,
     ],
-    version = 4,
+    version = 7,
     exportSchema = true,
-    // 3 → 4 adds keyword_rules (your own category words).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // 3 → 4 adds keyword_rules (your own category words). 4 → 5 adds ai_reviews and ai_insights.
+    // 5 → 6 adds merchant_rules.autoConfirm (auto-confirm only merchants you said yes to).
+    // 6 → 7 adds bills.currency and budgets.currency, filled in from their wallets.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7, spec = FillCurrencies::class),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun walletDao(): WalletDao
@@ -40,6 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun keywordRuleDao(): KeywordRuleDao
     abstract fun atomicDao(): AtomicDao
     abstract fun billDao(): BillDao
+    abstract fun aiDao(): AiDao
 
     companion object {
         fun build(context: Context): AppDatabase =
@@ -47,6 +57,18 @@ abstract class AppDatabase : RoomDatabase() {
                 .addCallback(SeedCallback(context.applicationContext))
                 // No destructive fallback: a schema change without a migration should crash, never wipe your money data.
                 .build()
+    }
+}
+
+/** Bills and budgets take their wallet's currency; those without a wallet stay in rupiah, the only one there was. */
+class FillCurrencies : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        for (table in listOf("bills", "budgets")) {
+            db.execSQL(
+                "UPDATE $table SET currency = (SELECT w.currency FROM wallets w WHERE w.id = $table.walletId) " +
+                    "WHERE walletId IN (SELECT id FROM wallets)"
+            )
+        }
     }
 }
 

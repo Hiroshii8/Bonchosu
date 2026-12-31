@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SouthWest
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -94,6 +95,7 @@ import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.BudgetProgress
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.MonthSummary
 import com.hiroshi.bonchosu.core.Periods
@@ -103,6 +105,13 @@ import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.data.settings.AppSettings
 import com.hiroshi.bonchosu.data.settings.HomeLayout
 import com.hiroshi.bonchosu.data.settings.HomeSection
+import com.hiroshi.bonchosu.data.settings.HomeSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.hiroshi.bonchosu.data.settings.SummaryFigure
 import com.hiroshi.bonchosu.ui.Routes
 import com.hiroshi.bonchosu.ui.components.BudgetBar
@@ -134,11 +143,12 @@ data class HomeState(
     val settings: AppSettings = AppSettings(),
     /** The "all expenses" budget, if you made one. */
     val overall: BudgetProgress? = null,
+    val overallCurrency: Currency = Currency.DEFAULT,
     val budgets: List<Pair<BudgetEntity, BudgetProgress>> = emptyList(),
     val recent: List<TransactionRow> = emptyList(),
 )
 
-private class MonthData(val month: YearMonth, val summary: MonthSummary, val rows: List<TransactionRow>)
+private class MonthData(val month: YearMonth, val rows: List<TransactionRow>, val previous: List<TransactionRow>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
@@ -146,11 +156,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     private val monthData = month.flatMapLatest { m ->
         combine(c.transactions.observe(Periods.month(m)), c.transactions.observe(Periods.month(m.minusMonths(1)))) { rows, previous ->
-            val counted = rows.filter { !it.excludeFromReport }
-            val spent = counted.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-            val previousSpent = previous.filter { !it.excludeFromReport && it.type == TxType.EXPENSE }.sumOf { it.amount }
-            val income = counted.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-            MonthData(m, MonthSummary.of(m, income, spent, previousSpent, LocalDate.now()), rows)
+            MonthData(m, rows, previous)
         }
     }
 
@@ -161,14 +167,26 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         c.transactions.observePendingCount(),
         c.budgets.observeProgress(),
     ) { wallets, data, settings, pending, budgets ->
+        // Totals only count wallets in the base currency; the others keep their own balances (see TransactionRepository).
+        val base = settings.baseCurrency.code
+        val inBase = { row: TransactionRow -> row.currency == base }
+        val counted = data.rows.filter { !it.excludeFromReport && inBase(it) }
+        val previous = data.previous.filter { !it.excludeFromReport && inBase(it) }
+        val spent = counted.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+        val previousSpent = previous.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+        val income = counted.filter { it.type == TxType.INCOME }.sumOf { it.amount }
+        // With one in each currency, the one in the totals currency goes with the rest of this screen.
+        val overall = budgets.filter { it.first.categoryId == null && it.first.walletId == null }
+            .let { all -> all.firstOrNull { it.first.currency == base } ?: all.firstOrNull() }
         HomeState(
             month = data.month,
-            total = wallets.filter { !it.wallet.excludeFromTotal }.sumOf { it.balance },
+            total = wallets.filter { !it.wallet.excludeFromTotal && it.wallet.currency == base }.sumOf { it.balance },
             walletCount = wallets.size,
-            summary = data.summary,
+            summary = MonthSummary.of(data.month, income, spent, previousSpent, LocalDate.now()),
             pendingCount = pending,
             settings = settings,
-            overall = budgets.firstOrNull { it.first.categoryId == null && it.first.walletId == null }?.second,
+            overall = overall?.second,
+            overallCurrency = Currency.fromCode(overall?.first?.currency),
             budgets = budgets.filter { it.first.categoryId != null }.sortedByDescending { it.second.fraction }.take(3),
             recent = data.rows.take(5),
         )
@@ -178,7 +196,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun setMonth(m: YearMonth) = month.update { if (m > YearMonth.now()) YearMonth.now() else m }
 }
 
-private const val HIDDEN = "Rp ••••••"
+private fun hidden(currency: Currency) = currency.symbol + (if (currency == Currency.IDR) " " else "") + "••••••"
 
 @Composable
 fun HomeScreen(nav: NavController) {
@@ -186,6 +204,9 @@ fun HomeScreen(nav: NavController) {
     val vm: HomeViewModel = viewModel { HomeViewModel(c) }
     val s by vm.state.collectAsStateWithLifecycle()
 
+    // Home size (Customise Home) scales just this screen, on top of the app size.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density * s.settings.homeSize.scale, density.fontScale)) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
@@ -198,6 +219,9 @@ fun HomeScreen(nav: NavController) {
             when (section) {
                 HomeSection.REVIEW -> if (s.pendingCount > 0) item(key = section) { ReviewBanner(s.pendingCount) { nav.navigate(Routes.REVIEW) } }
                 HomeSection.BUDGETS -> item(key = section) { BudgetCard(s, nav) }
+                HomeSection.INSIGHTS -> item(key = section) {
+                    ShortcutCard(Icons.Outlined.AutoAwesome, stringResource(R.string.insights_title), stringResource(R.string.insights_home_hint)) { nav.navigate(Routes.INSIGHTS) }
+                }
                 HomeSection.QUICK_ACTIONS -> item(key = section) { QuickActions(s.settings.autoCaptureEnabled, nav) }
                 HomeSection.RECENT -> item(key = section) { Recent(s, nav) }
                 HomeSection.SPLIT_BILL -> item(key = section) {
@@ -219,6 +243,7 @@ fun HomeScreen(nav: NavController) {
                 Text(stringResource(R.string.customize_home))
             }
         }
+    }
     }
 }
 
@@ -268,6 +293,7 @@ private fun Header(s: HomeState, onMonth: (YearMonth) -> Unit, nav: NavControlle
 @Composable
 private fun BalanceCard(s: HomeState, onToggleHide: () -> Unit, onWallets: () -> Unit) {
     val hide = s.settings.hideBalances
+    val cur = s.settings.baseCurrency
     Surface(color = Brand.Hero, contentColor = Brand.OnHero, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -283,23 +309,23 @@ private fun BalanceCard(s: HomeState, onToggleHide: () -> Unit, onWallets: () ->
                 }
             }
             Text(
-                if (hide) HIDDEN else Money.format(s.total), style = AmountStyle.copy(fontSize = 40.sp),
+                if (hide) hidden(cur) else Money.format(s.total, cur), style = AmountStyle.copy(fontSize = 40.sp),
                 maxLines = 1, modifier = Modifier.padding(top = 10.dp, bottom = 18.dp),
             )
             HorizontalDivider(color = Brand.OnHero.copy(alpha = 0.25f))
             val sum = s.summary
             val figures = s.settings.summaryFigures.mapNotNull { figure ->
                 when (figure) {
-                    SummaryFigure.INCOME -> Triple(Icons.Default.SouthWest, stringResource(R.string.income), Money.format(sum.income))
-                    SummaryFigure.SPENT -> Triple(Icons.Default.NorthEast, stringResource(R.string.expense), Money.format(sum.spent))
-                    SummaryFigure.NET -> Triple(null, stringResource(R.string.figure_net), signed(sum.net))
-                    SummaryFigure.DAILY_AVERAGE -> sum.dailyAverage?.let { Triple(null, stringResource(R.string.figure_daily_average), Money.format(it)) }
-                    SummaryFigure.VS_LAST_MONTH -> Triple(null, stringResource(R.string.figure_vs_last_month), signed(sum.vsLastMonth))
+                    SummaryFigure.INCOME -> Triple(Icons.Default.SouthWest, stringResource(R.string.income), Money.format(sum.income, cur))
+                    SummaryFigure.SPENT -> Triple(Icons.Default.NorthEast, stringResource(R.string.expense), Money.format(sum.spent, cur))
+                    SummaryFigure.NET -> Triple(null, stringResource(R.string.figure_net), signed(sum.net, cur))
+                    SummaryFigure.DAILY_AVERAGE -> sum.dailyAverage?.let { Triple(null, stringResource(R.string.figure_daily_average), Money.format(it, cur)) }
+                    SummaryFigure.VS_LAST_MONTH -> Triple(null, stringResource(R.string.figure_vs_last_month), signed(sum.vsLastMonth, cur))
                 }
             }
             figures.chunked(2).forEach { pair ->
                 Row(Modifier.padding(top = 16.dp)) {
-                    pair.forEach { (icon, label, value) -> Figure(icon, label, if (hide) HIDDEN else value, Modifier.weight(1f)) }
+                    pair.forEach { (icon, label, value) -> Figure(icon, label, if (hide) hidden(cur) else value, Modifier.weight(1f)) }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -318,7 +344,8 @@ private fun Figure(icon: ImageVector?, label: String, value: String, modifier: M
     }
 }
 
-private fun signed(amount: Long) = if (amount > 0) "+" + Money.format(amount) else Money.format(amount)
+private fun signed(amount: Long, currency: Currency) =
+    if (amount > 0) "+" + Money.format(amount, currency) else Money.format(amount, currency)
 
 @Composable
 private fun ReviewBanner(count: Int, onClick: () -> Unit) {
@@ -340,6 +367,7 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
 @Composable
 private fun BudgetCard(s: HomeState, nav: NavController) {
     val hide = s.settings.hideBalances
+    val cur = s.overallCurrency
     Surface(
         onClick = { nav.navigate(Routes.BUDGETS) }, color = Brand.Surface, shape = RoundedCornerShape(CardRadius),
         border = BorderStroke(1.dp, Brand.Border), modifier = Modifier.fillMaxWidth(),
@@ -353,7 +381,7 @@ private fun BudgetCard(s: HomeState, nav: NavController) {
                 }
                 BudgetBar(overall.fraction, overall.nearLimit, overall.overBudget)
                 Row {
-                    val money = if (hide) HIDDEN else Money.format(kotlin.math.abs(overall.remaining))
+                    val money = if (hide) hidden(cur) else Money.format(kotlin.math.abs(overall.remaining), cur)
                     Text(
                         stringResource(if (overall.overBudget) R.string.budget_over else R.string.budget_left, money),
                         fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
@@ -388,7 +416,7 @@ private fun QuickActions(autoCapture: Boolean, nav: NavController) {
         QuickAction(Icons.Outlined.Edit, AnnotatedString(stringResource(R.string.quick_add)), Modifier.weight(1f)) { nav.navigate(Routes.tx()) }
         QuickAction(Icons.Outlined.DocumentScanner, AnnotatedString(stringResource(R.string.quick_scan)), Modifier.weight(1f)) { nav.navigate(Routes.RECEIPT_SCAN) }
         QuickAction(Icons.Outlined.Bolt, auto, Modifier.weight(1f)) {
-            nav.navigate(if (autoCapture) Routes.CAPTURE_APPS else Routes.CAPTURE_SETUP)
+            nav.navigate(if (autoCapture) Routes.CAPTURE_CHECK else Routes.CAPTURE_SETUP)
         }
     }
 }
@@ -479,6 +507,8 @@ class HomeCustomizeViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.setHomeLayout(change(c.settings.current().home))
     }
 
+    fun setSize(size: HomeSize) = viewModelScope.launch { c.settings.setHomeSize(size) }
+
     fun setVisible(section: HomeSection, visible: Boolean) = layout { l -> l.copy(hidden = if (visible) l.hidden - section else l.hidden + section) }
 
     fun move(section: HomeSection, by: Int) = layout { l ->
@@ -508,6 +538,16 @@ fun HomeCustomizeScreen(nav: NavController) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { Text(stringResource(R.string.home_size), style = MaterialTheme.typography.titleMedium) }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeSize.entries.forEach { size ->
+                        FilterChip(selected = s.homeSize == size, onClick = { vm.setSize(size) }, label = { Text(homeSizeLabel(size)) })
+                    }
+                }
+            }
+            item { Text(stringResource(R.string.home_size_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
             item { Text(stringResource(R.string.customize_sections), style = MaterialTheme.typography.titleMedium) }
             item {
                 SectionCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -556,6 +596,7 @@ private fun sectionLabel(section: HomeSection) = stringResource(
         HomeSection.SPLIT_BILL -> R.string.bill_title
         HomeSection.IMPORT_STATEMENT -> R.string.statement_title
         HomeSection.BUDGETS -> R.string.budgets
+        HomeSection.INSIGHTS -> R.string.insights_title
         HomeSection.RECENT -> R.string.recent
     }
 )
@@ -568,5 +609,16 @@ private fun figureLabel(figure: SummaryFigure) = stringResource(
         SummaryFigure.NET -> R.string.figure_net
         SummaryFigure.DAILY_AVERAGE -> R.string.figure_daily_average
         SummaryFigure.VS_LAST_MONTH -> R.string.figure_vs_last_month
+    }
+)
+
+@Composable
+private fun homeSizeLabel(size: HomeSize) = stringResource(
+    when (size) {
+        HomeSize.SMALLER -> R.string.size_smaller
+        HomeSize.SMALL -> R.string.size_small
+        HomeSize.DEFAULT -> R.string.size_default
+        HomeSize.LARGE -> R.string.size_large
+        HomeSize.LARGER -> R.string.size_larger
     }
 )

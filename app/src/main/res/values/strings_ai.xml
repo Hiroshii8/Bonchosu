@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI settings -->
+    <string name="ai_title">AI assistant</string>
+    <string name="ai_enable">Use AI</string>
+    <string name="ai_enable_hint">Off: nothing is ever sent.</string>
+    <string name="ai_what_is_sent_title">What leaves your phone</string>
+    <string name="ai_what_is_sent">• Capture check: each transaction waiting for review (merchant, amount, date, type, and the notification text if you allow it below), plus your category names.\n• Receipts in Scan receipts and Split bill (if on): the photo and its text.
+• Insights: monthly totals per category, your top merchants and repeat charges, and budget progress. No single transactions, wallet names, balances or account numbers.\nThe provider you pick processes it under its own terms; Bonchosu keeps no server of its own.</string>
+    <string name="ai_key">API key</string>
+    <string name="ai_key_hint">Create one at console.anthropic.com → API keys. Usage is billed to your Anthropic account.</string>
+    <string name="ai_key_save">Save and test</string>
+    <string name="ai_key_remove">Remove key</string>
+    <string name="ai_key_ok">Key works and is saved.</string>
+    <string name="ai_key_no_credit">Key saved, but the account has no credit yet. Top up at console.anthropic.com → Billing.</string>
+    <string name="ai_key_bad">That key was rejected. Check it and try again. Nothing was saved.</string>
+    <string name="ai_key_saved_untested">Saved, but the AI couldn\'t be reached to test it right now.</string>
+    <string name="ai_model">Model</string>
+    <string name="ai_model_opus">Opus 5.5 · smartest</string>
+    <string name="ai_model_haiku">Haiku 5.5 · about 40× cheaper</string>
+    <string name="ai_model_hint">Rough cost: Opus about Rp 500 per check of 10 captures and Rp 1.000 per insights refresh; Haiku well under Rp 50 for either.</string>
+    <string name="ai_send_text">Send notification text</string>
+    <string name="ai_send_text_hint">Helps a lot with vague merchant names like \"QRIS 12345\". Off: only merchant, amount and date are sent.</string>
+
+    <!-- Review screen -->
+    <string name="ai_note">AI: %1$s · %2$s</string>
+    <string name="ai_note_none">AI: no clear category · %1$s</string>
+    <string name="ai_conf_high">sure</string>
+    <string name="ai_conf_medium">likely</string>
+    <string name="ai_conf_low">a guess</string>
+    <plurals name="ai_check_now">
+        <item quantity="one">Check %d with AI</item>
+        <item quantity="other">Check %d with AI</item>
+    </plurals>
+    <string name="ai_checking">Asking the AI…</string>
+    <string name="ai_outcome_done">Checked. Suggestions are filled in below.</string>
+    <string name="ai_outcome_nothing">Nothing new to check.</string>
+    <string name="ai_outcome_off">Turn on the AI assistant in Settings first.</string>
+    <string name="ai_outcome_no_key">Add your API key in Settings → AI assistant.</string>
+    <string name="ai_outcome_bad_key">Your API key was rejected. Check it in Settings → AI assistant.</string>
+    <string name="ai_outcome_no_credit">Your AI account is out of credit. Top up at console.anthropic.com → Billing (or switch to another provider), then try again.</string>
+    <string name="ai_outcome_failed">That didn\'t work. Try again in a bit.</string>
+
+    <!-- Insights -->
+    <string name="insights_title">Money insights</string>
+    <string name="insights_home_hint">Your month, read by your money buddy</string>
+    <string name="insights_this_month">This month</string>
+    <string name="insights_last_month">Last month</string>
+    <string name="insights_income">Income</string>
+    <string name="insights_spent">Spent</string>
+    <string name="insights_savings_rate">Saved</string>
+    <string name="insights_pace">At this pace: %1$s by month end</string>
+    <string name="insights_get">Get my insights ✨</string>
+    <string name="insights_refresh">Refresh</string>
+    <string name="insights_generated">Written %1$s</string>
+    <string name="insights_other_language">Written in another language. Refresh for this one.</string>
+    <string name="insights_challenge">This month\'s challenge</string>
+    <string name="insights_off_title">Turn on the AI assistant</string>
+    <string name="insights_off_body">Insights are written by AI (Claude or Gemini) from your monthly totals. Turn it on and add your API key in Settings.</string>
+    <string name="insights_open_settings">Open AI settings</string>
+    <string name="insights_empty">No confirmed entries this month yet, so there\'s nothing to read. Come back after a few days of spending.</string>
+    <string name="insights_disclaimer">Made by AI from your numbers. It can be wrong, and it\'s general money tips, not licensed financial advice.</string>
+    <string name="insights_kind_win">Win</string>
+    <string name="insights_kind_watch">Watch</string>
+    <string name="insights_kind_tip">Tip</string>
+    <string name="ai_all_spending">All spending</string>
+</resources>

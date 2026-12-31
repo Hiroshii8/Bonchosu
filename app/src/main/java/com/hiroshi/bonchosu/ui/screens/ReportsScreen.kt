@@ -41,6 +41,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.PeriodKind
 import com.hiroshi.bonchosu.core.Periods
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
@@ -76,6 +78,7 @@ data class ReportQuery(val kind: PeriodKind = PeriodKind.MONTH, val offset: Int 
 
 data class ReportState(
     val query: ReportQuery = ReportQuery(),
+    val currency: Currency = Currency.DEFAULT,
     val income: Long = 0,
     val expense: Long = 0,
     val breakdown: List<CategoryTotal> = emptyList(),
@@ -96,9 +99,11 @@ class ReportsViewModel(c: AppContainer) : ViewModel() {
             c.transactions.observeCategoryTotals(TxType.INCOME, range),
             c.transactions.observeCategoryTotals(TxType.EXPENSE, range),
             c.transactions.observeMonthTotals(sixMonths),
-        ) { inc, exp, months ->
+            c.settings.settings.map { it.baseCurrency },
+        ) { inc, exp, months, currency ->
             ReportState(
                 query = q,
+                currency = currency,
                 income = inc.sumOf { it.total },
                 expense = exp.sumOf { it.total },
                 breakdown = if (q.breakdown == TxType.INCOME) inc else exp,
@@ -134,12 +139,12 @@ fun ReportsScreen() {
             item {
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Total(stringResource(R.string.income), "+" + Money.format(s.income), Brand.Income, Modifier.weight(1f))
-                        Total(stringResource(R.string.expense), Money.format(-s.expense), Brand.Text, Modifier.weight(1f))
+                        Total(stringResource(R.string.income), "+" + Money.format(s.income, s.currency), Brand.Income, Modifier.weight(1f))
+                        Total(stringResource(R.string.expense), Money.format(-s.expense, s.currency), Brand.Text, Modifier.weight(1f))
                     }
                     Row {
                         Text(stringResource(R.string.net), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        Text(Money.formatSigned(s.income - s.expense), fontWeight = FontWeight.ExtraBold)
+                        Text(Money.formatSigned(s.income - s.expense, s.currency), fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -148,13 +153,13 @@ fun ReportsScreen() {
                     SectionTitle(stringResource(R.string.by_category))
                     SegmentedChoice(listOf(TxType.EXPENSE, TxType.INCOME), q.breakdown, { txTypeLabel(it) }, { t -> vm.set { it.copy(breakdown = t) } })
                     if (s.breakdown.isEmpty()) EmptyState(stringResource(R.string.no_data_period))
-                    else CategoryBreakdown(s.breakdown)
+                    else CategoryBreakdown(s.breakdown, s.currency)
                 }
             }
             item {
                 SectionCard {
                     SectionTitle(stringResource(R.string.last_six_months))
-                    MonthBars(s.months)
+                    MonthBars(s.months, s.currency)
                 }
             }
         }
@@ -184,13 +189,13 @@ private fun Total(label: String, value: String, color: Color, modifier: Modifier
 
 /** Donut + legend. Top 6 categories, the rest grouped as "Other". */
 @Composable
-private fun CategoryBreakdown(totals: List<CategoryTotal>) {
+private fun CategoryBreakdown(totals: List<CategoryTotal>, currency: Currency) {
     val sum = totals.sumOf { it.total }.coerceAtLeast(1)
     val top = totals.take(6)
     val restTotal = totals.drop(6).sumOf { it.total }
     val slices = top.mapIndexed { i, t -> t.total to CategoryPalette.chart[i % CategoryPalette.chart.size] } +
         (if (restTotal > 0) listOf(restTotal to CategoryPalette.chart.last()) else emptyList())
-    val summary = stringResource(R.string.chart_summary, Money.format(sum))
+    val summary = stringResource(R.string.chart_summary, Money.format(sum, currency))
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(128.dp).semantics { contentDescription = summary }, contentAlignment = Alignment.Center) {
@@ -205,24 +210,24 @@ private fun CategoryBreakdown(totals: List<CategoryTotal>) {
                     start += sweep
                 }
             }
-            Text(Money.formatShort(sum), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text(Money.formatShort(sum, currency), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             top.forEachIndexed { i, t ->
-                LegendRow(categoryLabel(t.name, t.builtinKey), t.total, sum, CategoryPalette.chart[i % CategoryPalette.chart.size])
+                LegendRow(categoryLabel(t.name, t.builtinKey), t.total, sum, currency, CategoryPalette.chart[i % CategoryPalette.chart.size])
             }
-            if (restTotal > 0) LegendRow(stringResource(R.string.other), restTotal, sum, CategoryPalette.chart.last())
+            if (restTotal > 0) LegendRow(stringResource(R.string.other), restTotal, sum, currency, CategoryPalette.chart.last())
         }
     }
 }
 
 @Composable
-private fun LegendRow(name: String, total: Long, sum: Long, color: Color) {
+private fun LegendRow(name: String, total: Long, sum: Long, currency: Currency, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 13.sp, maxLines = 1)
-            Text(Money.format(total), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Money.format(total, currency), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("${(total * 100 / sum)}%", fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
@@ -230,7 +235,7 @@ private fun LegendRow(name: String, total: Long, sum: Long, color: Color) {
 
 /** Income (light) and expense (dark) bars per month. */
 @Composable
-private fun MonthBars(months: List<MonthTotal>) {
+private fun MonthBars(months: List<MonthTotal>, currency: Currency) {
     val locale = currentLocale()
     val now = YearMonth.now()
     val data = (5 downTo 0).map { back ->
@@ -246,7 +251,7 @@ private fun MonthBars(months: List<MonthTotal>) {
     Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
         data.forEach { (label, inc, exp) ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
-                Text(Money.formatShort(exp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(Money.formatShort(exp, currency), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(100.dp)) {
                     Bar(inc.toFloat() / max, incomeBar)
                     Bar(exp.toFloat() / max, Brand.Accent)

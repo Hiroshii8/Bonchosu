@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.budget
 
+import com.hiroshi.bonchosu.core.Currency
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -55,11 +56,13 @@ class BudgetNotifier(
         val names = categories.observeAll().first().associate { it.id to it.name }
         val budgetsById = progress.associate { it.first.id to it.first }
         result.alerts.forEach { alert ->
-            val category = budgetsById[alert.budgetId]?.categoryId
+            val budget = budgetsById[alert.budgetId]
+            val category = budget?.categoryId
+            val currency = Currency.fromCode(budget?.currency)
             val name = category?.let { names[it] } ?: context.getString(R.string.all_expenses)
             val p = alert.progress
-            val text = if (p.overBudget) context.getString(R.string.alert_over, Money.format(-p.remaining))
-            else context.getString(R.string.alert_left, Money.format(p.remaining), p.daysLeft)
+            val text = if (p.overBudget) context.getString(R.string.alert_over, Money.format(-p.remaining, currency))
+            else context.getString(R.string.alert_left, Money.format(p.remaining, currency), p.daysLeft)
             post(alert.budgetId.toInt(), context.getString(R.string.alert_title, name, alert.level), text)
         }
     }

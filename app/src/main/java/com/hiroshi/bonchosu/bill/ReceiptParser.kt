@@ -52,7 +52,12 @@ object ReceiptParser {
                 Kind.ITEM -> Unit
                 else -> {
                     amounts.lastOrNull()?.let { a ->
-                        charges += DraftCharge(chargeName(line, a), if (kind == Kind.DISCOUNT) -a.value else a.value, kind)
+                        val amount = when {
+                            kind == Kind.DISCOUNT -> -a.value
+                            kind == Kind.ROUNDING && a.negative -> -a.value // rounding down
+                            else -> a.value
+                        }
+                        charges += DraftCharge(chargeName(line, a), amount, kind)
                     }
                     pendingName = null
                     continue
@@ -155,11 +160,16 @@ object ReceiptParser {
 
     // ---------- Amounts and dates ----------
 
-    private class Amount(val value: Long, val start: Int)
+    /** [negative]: printed with a minus ("-800", "Rp -800", "-Rp800") or in brackets, as rounding down often is. */
+    private class Amount(val value: Long, val start: Int, val negative: Boolean = false)
 
     private fun findAmounts(line: String): List<Amount> = AMOUNT.findAll(line).mapNotNull { m ->
         val value = Money.parseRupiah(m.groupValues[1]) ?: return@mapNotNull null
-        if (value < MIN_AMOUNT) null else Amount(value, m.range.first)
+        if (value < MIN_AMOUNT) return@mapNotNull null
+        val before = (line.substring(0, m.range.first) + m.value.substringBefore(m.groupValues[1]))
+            .trimEnd().removeSuffix("Rp").removeSuffix("rp").removeSuffix("RP").trimEnd()
+        val negative = before.endsWith("-") || before.endsWith("−") || before.endsWith("(")
+        Amount(value, m.range.first, negative)
     }.toList()
 
     private fun findDate(line: String): LocalDate? {

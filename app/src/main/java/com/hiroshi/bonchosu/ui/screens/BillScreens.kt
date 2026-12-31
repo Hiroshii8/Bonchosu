@@ -66,8 +66,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
-import com.hiroshi.bonchosu.bill.ReceiptParser
+import com.hiroshi.bonchosu.bill.ReceiptAi
+import com.hiroshi.bonchosu.ai.AiOutcome
 import com.hiroshi.bonchosu.core.BillSplit
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.core.Periods
 import com.hiroshi.bonchosu.data.BillTotals
@@ -81,11 +83,14 @@ import com.hiroshi.bonchosu.data.db.BillItemEntity
 import com.hiroshi.bonchosu.data.db.BillItemShareEntity
 import com.hiroshi.bonchosu.data.db.BillPersonEntity
 import com.hiroshi.bonchosu.data.db.CategoryType
+import com.hiroshi.bonchosu.data.db.WalletEntity
 import com.hiroshi.bonchosu.ui.Routes
 import com.hiroshi.bonchosu.ui.categoryLabel
+import com.hiroshi.bonchosu.ui.components.Notice
 import com.hiroshi.bonchosu.ui.components.ConfirmDialog
 import com.hiroshi.bonchosu.ui.components.DateField
 import com.hiroshi.bonchosu.ui.components.DropdownField
+import com.hiroshi.bonchosu.ui.components.MinorUnitsTransformation
 import com.hiroshi.bonchosu.ui.components.EmptyState
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
@@ -135,17 +140,18 @@ fun BillsScreen(nav: NavController) {
         ) {
             if (rows.isEmpty()) item { EmptyState(stringResource(R.string.bill_empty)) }
             items(rows, key = { it.bill.id }) { row ->
+                val cur = Currency.fromCode(row.bill.currency)
                 SectionCard(modifier = Modifier.clickable { nav.navigate(Routes.bill(row.bill.id)) }) {
                     Row {
                         Text(row.bill.merchant, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(Money.format(row.bill.total), fontWeight = FontWeight.Bold)
+                        Text(Money.format(row.bill.total, cur), fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        formatDate(Periods.toDate(row.bill.occurredAt)) + " · " + stringResource(R.string.bill_yours, Money.format(row.bill.myShare)),
+                        formatDate(Periods.toDate(row.bill.occurredAt)) + " · " + stringResource(R.string.bill_yours, Money.format(row.bill.myShare, cur)),
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (row.outstanding > 0) {
-                        val open = stringResource(if (row.bill.paidByMe) R.string.bill_owed_to_you else R.string.bill_you_owe, Money.format(row.outstanding))
+                        val open = stringResource(if (row.bill.paidByMe) R.string.bill_owed_to_you else R.string.bill_you_owe, Money.format(row.outstanding, cur))
                         Text(open, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.AmberInk)
                     }
                 }
@@ -183,6 +189,13 @@ data class BillDraft(
     val scanning: Boolean = false,
     val scanFailed: Boolean = false,
     val scanned: Boolean = false,
+    /** Who read the receipt (AI or the phone's OCR), and why the AI wasn't used when it was asked to be. */
+    val readBy: ReceiptAi.Source? = null,
+    val aiProblem: AiOutcome? = null,
+    /** The AI read it too, but the phone's reading matched the printed total and the AI's didn't. */
+    val aiLost: Boolean = false,
+    /** Receipts go to the AI assistant as well (it's on, with receipts allowed). */
+    val aiReading: Boolean = false,
     val taxIncluded: Boolean = false,
     val merchant: String = "",
     val date: LocalDate = LocalDate.now(),
@@ -193,10 +206,14 @@ data class BillDraft(
     /** Null = I paid the whole bill. */
     val payerKey: Long? = null,
     val walletId: Long? = null,
+    /** Currency of the chosen wallet. Every amount on the bill is in it. */
+    val currency: Currency = Currency.DEFAULT,
     val categoryId: Long? = null,
     val similarExpense: Boolean = false,
     val savedId: Long? = null,
 ) {
+    /** Once any amount is entered, the wallet can only change to one in the same currency. */
+    val hasAmounts get() = items.any { it.digits.isNotEmpty() } || charges.any { it.digits.isNotEmpty() }
     val validItems get() = items.filter { it.amount > 0 && it.name.isNotBlank() }
     val validCharges get() = charges.filter { it.amount != 0L }
     val computedTotal get() = validItems.sumOf { it.amount } + validCharges.sumOf { it.amount }
@@ -214,13 +231,25 @@ class BillEditViewModel(private val c: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            val s = c.settings.current()
             val wallet = c.wallets.observeActive().first().firstOrNull()
             val food = c.categories.observeAll().first().firstOrNull { it.builtinKey == "food" && !it.archived }
-            draft.update { it.copy(walletId = wallet?.id, categoryId = food?.id) }
+            draft.update {
+                it.copy(
+                    walletId = wallet?.id, currency = Currency.fromCode(wallet?.currency), categoryId = food?.id,
+                    aiReading = s.aiEnabled && s.aiReceipts,
+                )
+            }
         }
     }
 
     private fun key() = nextKey++
+
+    /** Picks the wallet the bill is paid from; its currency becomes the bill's. */
+    fun setWallet(wallet: WalletEntity) {
+        draft.update { it.copy(walletId = wallet.id, currency = Currency.fromCode(wallet.currency)) }
+        checkSimilar()
+    }
 
     fun edit(change: (BillDraft) -> BillDraft) = draft.update(change)
     fun editItem(key: Long, change: (DraftItem) -> DraftItem) =
@@ -236,11 +265,16 @@ class BillEditViewModel(private val c: AppContainer) : ViewModel() {
         draft.update { it.copy(scanning = true, scanFailed = false) }
         viewModelScope.launch {
             try {
-                val receipt = withContext(Dispatchers.IO) { ReceiptParser.parse(c.ocr.readImage(uri)) }
+                // Phone OCR, plus the AI assistant when it's on (photo + OCR text, best match with the printed total wins).
+                val reading = c.receipts.read(uri)
+                val receipt = reading.receipt
                 draft.update { d ->
                     d.copy(
                         scanning = false,
                         scanned = true,
+                        readBy = reading.source,
+                        aiProblem = reading.aiOutcome,
+                        aiLost = reading.aiLost,
                         scanFailed = receipt.items.isEmpty(),
                         taxIncluded = receipt.taxIncluded,
                         merchant = receipt.merchant ?: d.merchant,
@@ -306,11 +340,6 @@ class BillEditViewModel(private val c: AppContainer) : ViewModel() {
     fun goTo(step: BillStep) {
         draft.update { it.copy(step = step) }
         if (step == BillStep.SUMMARY) checkSimilar()
-    }
-
-    fun setWallet(walletId: Long) {
-        draft.update { it.copy(walletId = walletId) }
-        checkSimilar()
     }
 
     private fun checkSimilar() = viewModelScope.launch {
@@ -406,6 +435,7 @@ private fun receiptFile(context: Context): File =
 @Composable
 private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
     val context = LocalContext.current
+    val wallets by rememberWallets()
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = receiptFile(context)
         if (taken) vm.scan(Uri.fromFile(file), deleteAfter = file) else file.delete()
@@ -424,34 +454,58 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
 
     StepColumn(stringResource(R.string.bill_next), d.validItems.isNotEmpty(), { vm.goTo(BillStep.PEOPLE) }) {
         item {
-            Text(stringResource(R.string.bill_receipt_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // The wallet sets the bill's currency. It can only change while no amount has been entered.
+            DropdownField(
+                label = stringResource(R.string.bill_wallet),
+                options = if (d.hasAmounts) wallets.filter { Currency.fromCode(it.currency) == d.currency } else wallets,
+                selected = wallets.firstOrNull { it.id == d.walletId },
+                optionLabel = { it.name },
+                onSelect = { vm.setWallet(it) },
+            )
         }
         item {
+            Text(stringResource(if (d.aiReading) R.string.bill_receipt_intro_ai else R.string.bill_receipt_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            // Receipt reading only understands rupiah, so other currencies are typed in by hand.
+            val scannable = d.currency.exponent == 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", receiptFile(context))
                         camera.launch(uri)
                     },
+                    enabled = scannable,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.bill_take_photo)) }
-                OutlinedButton(onClick = { gallery.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { gallery.launch(arrayOf("image/*")) }, enabled = scannable, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.bill_from_gallery))
                 }
             }
+            if (!scannable) {
+                Text(stringResource(R.string.bill_scan_rupiah_only), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        if (d.scanFailed) item { BillNotice(stringResource(R.string.bill_scan_failed), warning = true) }
+        if (d.scanFailed) item { Notice(stringResource(R.string.bill_scan_failed), warning = true) }
+        if (d.scanned && !d.scanFailed) item {
+            when {
+                d.readBy == ReceiptAi.Source.AI -> Notice(stringResource(R.string.bill_read_by_ai), warning = false)
+                d.aiProblem != null && d.aiProblem != AiOutcome.OFF ->
+                    Notice(stringResource(R.string.bill_read_by_phone_ai_failed, stringResource(aiOutcomeText(d.aiProblem))), warning = true)
+                d.aiLost -> Notice(stringResource(R.string.bill_read_by_phone_better), warning = false)
+            }
+        }
         if (d.scanned && !d.scanFailed) {
             item {
                 val printed = d.printedTotal
                 when {
-                    printed == null -> BillNotice(stringResource(R.string.bill_total_unknown), warning = true)
-                    printed == d.computedTotal -> BillNotice(stringResource(R.string.bill_total_ok, Money.format(printed)), warning = false)
-                    else -> BillNotice(stringResource(R.string.bill_total_off, Money.format(d.computedTotal), Money.format(printed)), warning = true)
+                    printed == null -> Notice(stringResource(R.string.bill_total_unknown), warning = true)
+                    printed == d.computedTotal -> Notice(stringResource(R.string.bill_total_ok, Money.format(printed, d.currency)), warning = false)
+                    else -> Notice(stringResource(R.string.bill_total_off, Money.format(d.computedTotal, d.currency), Money.format(printed, d.currency)), warning = true)
                 }
             }
         }
-        if (d.taxIncluded) item { BillNotice(stringResource(R.string.bill_tax_included), warning = false) }
+        if (d.taxIncluded) item { Notice(stringResource(R.string.bill_tax_included), warning = false) }
         item {
             OutlinedTextField(
                 value = d.merchant, onValueChange = { m -> vm.edit { it.copy(merchant = m) } },
@@ -472,7 +526,7 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuantityStepper(item.quantity) { q -> vm.editItem(item.key) { it.copy(quantity = q, units = it.units.mapValues { (_, u) -> u.coerceAtMost(q) }) } }
-                    MoneyInput(item.digits, stringResource(R.string.bill_line_total), Modifier.weight(1f)) { v -> vm.editItem(item.key) { it.copy(digits = v) } }
+                    MoneyInput(item.digits, stringResource(R.string.bill_line_total), Modifier.weight(1f), d.currency) { v -> vm.editItem(item.key) { it.copy(digits = v) } }
                 }
             }
         }
@@ -487,7 +541,7 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
                     )
                     IconButton(onClick = { vm.removeCharge(charge.key) }) { Icon(Icons.Default.Close, stringResource(R.string.ignore)) }
                 }
-                MoneyInput(charge.digits, stringResource(R.string.amount), Modifier.fillMaxWidth()) { v -> vm.editCharge(charge.key) { it.copy(digits = v) } }
+                MoneyInput(charge.digits, stringResource(R.string.amount), Modifier.fillMaxWidth(), d.currency) { v -> vm.editCharge(charge.key) { it.copy(digits = v) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = charge.discount, onClick = { vm.editCharge(charge.key) { it.copy(discount = !it.discount) } },
@@ -503,21 +557,22 @@ private fun ReceiptStep(d: BillDraft, vm: BillEditViewModel) {
         item {
             Row(Modifier.padding(vertical = 4.dp)) {
                 Text(stringResource(R.string.bill_total), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(Money.format(d.computedTotal), fontWeight = FontWeight.ExtraBold)
+                Text(Money.format(d.computedTotal, d.currency), fontWeight = FontWeight.ExtraBold)
             }
         }
     }
 }
 
+/** An amount in minor units of [currency]: "1250" shows as "1.250" for rupiah and "12.50" for USD. */
 @Composable
-private fun MoneyInput(digits: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
+private fun MoneyInput(digits: String, label: String, modifier: Modifier, currency: Currency, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = digits,
         onValueChange = { v -> onChange(v.filter(Char::isDigit).trimStart('0').take(13)) },
         label = { Text(label) },
-        prefix = { Text("Rp ") },
+        prefix = { Text(if (currency.symbol.last().isLetter()) currency.symbol + " " else currency.symbol) },
         singleLine = true,
-        visualTransformation = ThousandsTransformation(),
+        visualTransformation = if (currency.exponent == 0) ThousandsTransformation() else MinorUnitsTransformation(currency.exponent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )
@@ -573,7 +628,7 @@ private fun AssignStep(d: BillDraft, vm: BillEditViewModel) {
                         (if (item.quantity > 1) "${item.quantity}× " else "") + item.name,
                         fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f),
                     )
-                    Text(Money.format(item.amount), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(Money.format(item.amount, d.currency), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     d.people.forEach { person ->
@@ -598,14 +653,14 @@ private fun AssignStep(d: BillDraft, vm: BillEditViewModel) {
 @Composable
 private fun SummaryStep(d: BillDraft, vm: BillEditViewModel) {
     val c = appContainer()
-    val wallets by rememberWallets(c)
     val categories by rememberCategories(c)
     val items = d.validItems
     val totals = d.totals()
     val defaultMerchant = stringResource(R.string.bill_title)
     val iPaid = stringResource(R.string.bill_i_paid)
+    val cur = d.currency
 
-    StepColumn(stringResource(R.string.bill_save, Money.format(totals.myShare)), d.walletId != null && totals.total > 0, { vm.save(defaultMerchant) }) {
+    StepColumn(stringResource(R.string.bill_save, Money.format(totals.myShare, cur)), d.walletId != null && totals.total > 0, { vm.save(defaultMerchant) }) {
         item { Text(stringResource(R.string.bill_flag_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(d.people, key = { it.key }) { person ->
             val share = totals.shares.getValue(person.key)
@@ -619,19 +674,19 @@ private fun SummaryStep(d: BillDraft, vm: BillEditViewModel) {
                         onCheckedChange = { vm.togglePersonMine(person.key) },
                     )
                     Text(person.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(Money.format(share.total), fontWeight = FontWeight.ExtraBold)
+                    Text(Money.format(share.total, cur), fontWeight = FontWeight.ExtraBold)
                 }
                 items.forEachIndexed { i, item ->
                     val cost = costs[i.toLong()] ?: return@forEachIndexed
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = person.key in item.mine, onCheckedChange = { vm.toggleMine(item.key, person.key) })
                         Text(item.name, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(Money.format(cost), fontSize = 13.sp)
+                        Text(Money.format(cost, cur), fontSize = 13.sp)
                     }
                 }
                 if (share.chargesTotal != 0L) {
                     Text(
-                        stringResource(R.string.bill_fees_included, Money.format(share.chargesTotal)),
+                        stringResource(R.string.bill_fees_included, Money.format(share.chargesTotal, cur)),
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp),
                     )
                 }
@@ -642,9 +697,9 @@ private fun SummaryStep(d: BillDraft, vm: BillEditViewModel) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row {
                         Text(stringResource(R.string.bill_your_orders), fontWeight = FontWeight.Bold, color = Brand.Accent, modifier = Modifier.weight(1f))
-                        Text(Money.format(totals.myShare), fontWeight = FontWeight.ExtraBold, color = Brand.Accent)
+                        Text(Money.format(totals.myShare, cur), fontWeight = FontWeight.ExtraBold, color = Brand.Accent)
                     }
-                    Text(stringResource(R.string.bill_of_total, Money.format(totals.total)), fontSize = 12.sp, color = Brand.Accent)
+                    Text(stringResource(R.string.bill_of_total, Money.format(totals.total, cur)), fontSize = 12.sp, color = Brand.Accent)
                 }
             }
         }
@@ -659,15 +714,6 @@ private fun SummaryStep(d: BillDraft, vm: BillEditViewModel) {
             )
         }
         item {
-            DropdownField(
-                label = stringResource(R.string.bill_wallet),
-                options = wallets,
-                selected = wallets.firstOrNull { it.id == d.walletId },
-                optionLabel = { it.name },
-                onSelect = { vm.setWallet(it.id) },
-            )
-        }
-        item {
             val options = categories.filter { !it.archived && it.type == CategoryType.EXPENSE }
             DropdownField(
                 label = stringResource(R.string.bill_category),
@@ -679,26 +725,12 @@ private fun SummaryStep(d: BillDraft, vm: BillEditViewModel) {
         }
         item {
             val explain = when {
-                d.payerKey == null -> stringResource(R.string.bill_effect_i_paid, Money.format(totals.myShare), Money.format(totals.total - totals.myShare))
-                else -> stringResource(R.string.bill_effect_other_paid, Money.format(totals.myShare))
+                d.payerKey == null -> stringResource(R.string.bill_effect_i_paid, Money.format(totals.myShare, cur), Money.format(totals.total - totals.myShare, cur))
+                else -> stringResource(R.string.bill_effect_other_paid, Money.format(totals.myShare, cur))
             }
             Text(explain, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (d.similarExpense && d.payerKey == null) item { BillNotice(stringResource(R.string.bill_similar_warning, Money.format(d.computedTotal)), warning = true) }
-    }
-}
-
-@Composable
-private fun BillNotice(text: String, warning: Boolean) {
-    Surface(
-        color = if (warning) MaterialTheme.colorScheme.errorContainer else Brand.AccentSoft,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
-            color = if (warning) MaterialTheme.colorScheme.onErrorContainer else Brand.Accent,
-        )
+        if (d.similarExpense && d.payerKey == null) item { Notice(stringResource(R.string.bill_similar_warning, Money.format(d.computedTotal, cur)), warning = true) }
     }
 }
 
@@ -711,6 +743,8 @@ data class BillDetail(
     val shares: List<BillItemShareEntity>,
     val charges: List<BillChargeEntity>,
 ) {
+    val currency: Currency get() = Currency.fromCode(bill.currency)
+
     /** Recomputed the same way as when it was saved, so the numbers match. */
     val split: Map<Long, BillSplit.Share> by lazy {
         BillSplit.split(
@@ -768,6 +802,7 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
     ) { padding ->
         if (detail == null) return@ScreenScaffold
         val bill = detail.bill
+        val cur = detail.currency
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
@@ -778,10 +813,10 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row {
                             Text(stringResource(R.string.bill_your_orders), fontWeight = FontWeight.Bold, color = Brand.Accent, modifier = Modifier.weight(1f))
-                            Text(Money.format(bill.myShare), fontWeight = FontWeight.ExtraBold, color = Brand.Accent)
+                            Text(Money.format(bill.myShare, cur), fontWeight = FontWeight.ExtraBold, color = Brand.Accent)
                         }
                         Text(
-                            formatDate(Periods.toDate(bill.occurredAt)) + " · " + stringResource(R.string.bill_of_total, Money.format(bill.total)),
+                            formatDate(Periods.toDate(bill.occurredAt)) + " · " + stringResource(R.string.bill_of_total, Money.format(bill.total, cur)),
                             fontSize = 12.sp, color = Brand.Accent,
                         )
                     }
@@ -792,7 +827,7 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
                 SectionCard {
                     Row {
                         Text(person.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(Money.format(person.share), fontWeight = FontWeight.ExtraBold)
+                        Text(Money.format(person.share, cur), fontWeight = FontWeight.ExtraBold)
                     }
                     if (person.isPayer) Text(stringResource(R.string.bill_paid_the_bill), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     share?.let { BillSplit.orderCosts(it) }?.forEach { (itemId, cost) ->
@@ -800,7 +835,7 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
                         val mine = detail.shares.any { it.itemId == itemId && it.personId == person.id && it.mine }
                         Row {
                             Text(item.name + if (mine) " · " + stringResource(R.string.bill_mine_tag) else "", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Text(Money.format(cost), fontSize = 13.sp)
+                            Text(Money.format(cost, cur), fontSize = 13.sp)
                         }
                     }
                     if (person.owed > 0) {
@@ -812,7 +847,7 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
                                 else -> R.string.bill_you_owe
                             }
                             Text(
-                                stringResource(label, Money.format(person.owed)),
+                                stringResource(label, Money.format(person.owed, cur)),
                                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = if (person.settled) Brand.Accent else Brand.AmberInk,
                                 modifier = Modifier.weight(1f),
@@ -831,7 +866,7 @@ fun BillDetailScreen(nav: NavController, billId: Long) {
                         detail.charges.forEach { charge ->
                             Row {
                                 Text(charge.name, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Text(Money.format(charge.amount), fontSize = 13.sp)
+                                Text(Money.format(charge.amount, cur), fontSize = 13.sp)
                             }
                         }
                     }
@@ -850,15 +885,15 @@ private fun shareText(d: BillDetail): String {
     val totalWord = stringResource(R.string.bill_total)
     return buildString {
         appendLine(d.bill.merchant)
-        appendLine("$totalWord: ${Money.format(d.bill.total)}")
+        appendLine("$totalWord: ${Money.format(d.bill.total, d.currency)}")
         d.people.forEach { person ->
             val share = d.split[person.id] ?: return@forEach
             appendLine()
-            appendLine("${person.name}: ${Money.format(person.share)}")
+            appendLine("${person.name}: ${Money.format(person.share, d.currency)}")
             share.itemAmounts.forEach { (itemId, amount) ->
-                d.items.firstOrNull { it.id == itemId }?.let { appendLine("- ${it.name}: ${Money.format(amount)}") }
+                d.items.firstOrNull { it.id == itemId }?.let { appendLine("- ${it.name}: ${Money.format(amount, d.currency)}") }
             }
-            if (share.chargesTotal != 0L) appendLine("- $feesWord: ${Money.format(share.chargesTotal)}")
+            if (share.chargesTotal != 0L) appendLine("- $feesWord: ${Money.format(share.chargesTotal, d.currency)}")
         }
     }.trimEnd()
 }

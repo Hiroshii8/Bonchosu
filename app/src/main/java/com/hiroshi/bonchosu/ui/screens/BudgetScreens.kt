@@ -2,6 +2,7 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.data.money
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.BudgetProgress
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.BudgetEntity
 import com.hiroshi.bonchosu.data.db.BudgetPeriod
@@ -115,14 +117,14 @@ fun BudgetsScreen(nav: NavController) {
             items(items, key = { it.first.id }) { (budget, progress) ->
                 val cat = categories.firstOrNull { it.id == budget.categoryId }
                 val wallet = wallets.firstOrNull { it.id == budget.walletId }
-                BudgetCard(budget, progress, cat, wallet) { nav.navigate(Routes.budget(budget.id)) }
+                BudgetCard(budget, progress, cat, wallet, Currency.fromCode(budget.currency)) { nav.navigate(Routes.budget(budget.id)) }
             }
         }
     }
 }
 
 @Composable
-private fun BudgetCard(b: BudgetEntity, p: BudgetProgress, cat: CategoryEntity?, wallet: WalletEntity?, onClick: () -> Unit) {
+private fun BudgetCard(b: BudgetEntity, p: BudgetProgress, cat: CategoryEntity?, wallet: WalletEntity?, currency: Currency, onClick: () -> Unit) {
     val name = if (b.categoryId == null) stringResource(R.string.all_expenses) else cat?.let { categoryLabel(it) } ?: stringResource(R.string.uncategorized)
     SectionCard(Modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -134,21 +136,21 @@ private fun BudgetCard(b: BudgetEntity, p: BudgetProgress, cat: CategoryEntity?,
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(Money.format(p.limit), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Money.format(p.limit, currency), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         BudgetBar(p.fraction, p.nearLimit, p.overBudget)
         Row {
-            Text(stringResource(R.string.spent_amount, Money.format(p.spent)), fontSize = 12.sp,
+            Text(stringResource(R.string.spent_amount, Money.format(p.spent, currency)), fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             val (text, color) = when {
-                p.overBudget -> stringResource(R.string.over_by, Money.format(-p.remaining)) to MaterialTheme.colorScheme.error
-                p.nearLimit -> stringResource(R.string.only_left, Money.format(p.remaining)) to Brand.Amber
-                else -> stringResource(R.string.left_amount, Money.format(p.remaining)) to Brand.Text
+                p.overBudget -> stringResource(R.string.over_by, Money.format(-p.remaining, currency)) to MaterialTheme.colorScheme.error
+                p.nearLimit -> stringResource(R.string.only_left, Money.format(p.remaining, currency)) to Brand.Amber
+                else -> stringResource(R.string.left_amount, Money.format(p.remaining, currency)) to Brand.Text
             }
             Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
         }
         if (!p.overBudget) {
-            Text(stringResource(R.string.per_day_left, Money.format(p.perDayLeft)), fontSize = 12.sp, color = Brand.Accent, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.per_day_left, Money.format(p.perDayLeft, currency)), fontSize = 12.sp, color = Brand.Accent, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -161,6 +163,8 @@ data class BudgetForm(
     val categoryId: Long? = null,
     val walletId: Long? = null,
     val digits: String = "",
+    /** Currency of the limit; only expenses in it count. */
+    val currency: Currency = Currency.DEFAULT,
     val period: BudgetPeriod = BudgetPeriod.MONTHLY,
     val alertLevels: List<Int> = BudgetAlerts.DEFAULT_LEVELS,
     val error: Int? = null,
@@ -174,8 +178,8 @@ class BudgetEditViewModel(private val c: AppContainer) : ViewModel() {
         if (_form.value.loaded) return
         viewModelScope.launch {
             val b = if (id > 0) c.budgets.get(id) else null
-            _form.value = if (b == null) BudgetForm(loaded = true)
-            else BudgetForm(true, b.id, b.categoryId, b.walletId, b.amount.toString(), b.period, BudgetAlerts.parseLevels(b.alertLevels))
+            _form.value = if (b == null) BudgetForm(loaded = true, currency = c.settings.current().baseCurrency)
+            else BudgetForm(true, b.id, b.categoryId, b.walletId, b.amount.toString(), Currency.fromCode(b.currency), b.period, BudgetAlerts.parseLevels(b.alertLevels))
         }
     }
 
@@ -189,7 +193,7 @@ class BudgetEditViewModel(private val c: AppContainer) : ViewModel() {
             c.budgets.save(
                 BudgetEntity(
                     id = f.id, categoryId = f.categoryId, walletId = f.walletId, amount = amount, period = f.period,
-                    alertLevels = BudgetAlerts.formatLevels(f.alertLevels),
+                    alertLevels = BudgetAlerts.formatLevels(f.alertLevels), currency = f.currency.code,
                 )
             )
             onDone()
@@ -213,6 +217,8 @@ fun BudgetEditScreen(nav: NavController, id: Long) {
     var confirmDelete by remember { mutableStateOf(false) }
     val settingsFlow = remember(c) { c.settings.settings }
     val alertsOn = settingsFlow.collectAsStateWithLifecycle(null).value?.budgetAlerts == true
+    // Picking a wallet sets the budget's currency, so once a limit is entered only wallets in that currency fit.
+    val fitting = if (f.digits.isEmpty()) wallets else wallets.filter { it.money == f.currency }
 
     // Sentinel entries meaning "all".
     val allCats = CategoryEntity(id = -1, name = stringResource(R.string.all_expenses), type = CategoryType.EXPENSE, colorIndex = 1)
@@ -235,15 +241,18 @@ fun BudgetEditScreen(nav: NavController, id: Long) {
                 optionLabel = { if (it.id == -1L) it.name else categoryLabel(it) },
                 onSelect = { cat -> vm.edit { it.copy(categoryId = cat.id.takeIf { id -> id > 0 }) } },
             )
-            AmountField(f.digits, { d -> vm.edit { it.copy(digits = d) } }, label = stringResource(R.string.budget_limit))
+            AmountField(f.digits, { d -> vm.edit { it.copy(digits = d) } }, label = stringResource(R.string.budget_limit), currency = f.currency)
             SegmentedChoice(BudgetPeriod.entries.reversed(), f.period, { budgetPeriodLabel(it) }, { p -> vm.edit { it.copy(period = p) } })
             DropdownField(
                 label = stringResource(R.string.wallet),
-                options = listOf(allWallets) + wallets,
+                options = listOf(allWallets) + fitting,
                 selected = wallets.firstOrNull { it.id == f.walletId } ?: allWallets,
                 optionLabel = { it.name },
-                onSelect = { w -> vm.edit { it.copy(walletId = w.id.takeIf { id -> id > 0 }) } },
+                onSelect = { w -> vm.edit { if (w.id > 0) it.copy(walletId = w.id, currency = w.money) else it.copy(walletId = null) } },
             )
+            if (fitting.size < wallets.size) {
+                Text(stringResource(R.string.wallets_hidden_currency), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(stringResource(R.string.budget_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Text(stringResource(R.string.budget_alerts), style = MaterialTheme.typography.titleMedium)

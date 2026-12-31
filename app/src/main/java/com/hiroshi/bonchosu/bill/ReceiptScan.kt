@@ -19,8 +19,10 @@ object ReceiptScan {
      * A receipt needs a printed total, or at least two priced items to add up. The amount is the printed total
      * when there is one, else the items plus fees.
      */
-    fun read(lines: List<String>, photoDate: LocalDate): ScannedReceipt? {
-        val parsed = ReceiptParser.parse(lines)
+    fun read(lines: List<String>, photoDate: LocalDate): ScannedReceipt? = from(ReceiptParser.parse(lines), photoDate)
+
+    /** The same for a receipt already read, by the phone or by the AI. */
+    fun from(parsed: ParsedReceipt, photoDate: LocalDate): ScannedReceipt? {
         val itemsTotal = parsed.items.sumOf { it.lineTotal } + parsed.charges.sumOf { it.amount }
         val amount = parsed.printedTotal ?: itemsTotal.takeIf { parsed.items.size >= 2 } ?: return null
         if (amount <= 0) return null

@@ -36,15 +36,17 @@ class MonthSummaryTest {
         assertEquals(
             listOf(
                 HomeSection.REVIEW, HomeSection.RECENT, HomeSection.SPLIT_BILL, HomeSection.SCAN_RECEIPTS,
-                HomeSection.IMPORT_STATEMENT, HomeSection.BUDGETS, HomeSection.QUICK_ACTIONS,
+                HomeSection.IMPORT_STATEMENT, HomeSection.BUDGETS, HomeSection.INSIGHTS, HomeSection.QUICK_ACTIONS,
             ),
             old.order,
         )
         assertEquals(setOf(HomeSection.BUDGETS, HomeSection.SCAN_RECEIPTS, HomeSection.IMPORT_STATEMENT), old.hidden)
 
-        // A layout saved before quick actions existed gets them under the budget card, shown.
+        // A layout saved before insights and quick actions existed gets both under the budget card, shown.
         val beforeQuick = HomeLayout.decode("REVIEW,SCAN_RECEIPTS,SPLIT_BILL,-IMPORT_STATEMENT,BUDGETS,RECENT")
-        assertEquals(beforeQuick.order.indexOf(HomeSection.BUDGETS) + 1, beforeQuick.order.indexOf(HomeSection.QUICK_ACTIONS))
+        assertEquals(beforeQuick.order.indexOf(HomeSection.BUDGETS) + 1, beforeQuick.order.indexOf(HomeSection.INSIGHTS))
+        assertEquals(beforeQuick.order.indexOf(HomeSection.INSIGHTS) + 1, beforeQuick.order.indexOf(HomeSection.QUICK_ACTIONS))
+        assertTrue(HomeSection.INSIGHTS in beforeQuick.visible)
         assertTrue(HomeSection.QUICK_ACTIONS in beforeQuick.visible)
         assertTrue(HomeSection.SCAN_RECEIPTS in beforeQuick.visible)
     }

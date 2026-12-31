@@ -57,13 +57,20 @@ import androidx.navigation.navArgument
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.ui.screens.ActivityScreen
 import com.hiroshi.bonchosu.ui.screens.AppearanceScreen
+import com.hiroshi.bonchosu.ui.screens.AutoCaptureScreen
+import com.hiroshi.bonchosu.ui.screens.ToolsScreen
 import com.hiroshi.bonchosu.ui.screens.BackupScreen
+import com.hiroshi.bonchosu.ui.screens.ExcelScreen
+import com.hiroshi.bonchosu.ui.screens.AiSettingsScreen
+import com.hiroshi.bonchosu.ui.screens.InsightsScreen
+import com.hiroshi.bonchosu.ui.screens.MerchantRulesScreen
 import com.hiroshi.bonchosu.ui.screens.BillDetailScreen
 import com.hiroshi.bonchosu.ui.screens.BillEditScreen
 import com.hiroshi.bonchosu.ui.screens.BillsScreen
 import com.hiroshi.bonchosu.ui.screens.BudgetEditScreen
 import com.hiroshi.bonchosu.ui.screens.BudgetsScreen
 import com.hiroshi.bonchosu.ui.screens.CaptureAppsScreen
+import com.hiroshi.bonchosu.ui.screens.CaptureCheckScreen
 import com.hiroshi.bonchosu.ui.screens.CaptureSetupScreen
 import com.hiroshi.bonchosu.ui.screens.CategoriesScreen
 import com.hiroshi.bonchosu.ui.screens.CategoryEditScreen
@@ -100,6 +107,13 @@ object Routes {
     const val RECEIPT_SCAN = "receipt-scan"
     const val KEYWORD_RULES = "keyword-rules"
     const val APPEARANCE = "appearance"
+    const val AUTO_CAPTURE = "auto-capture"
+    const val TOOLS = "tools"
+    const val CAPTURE_CHECK = "capture-check"
+    const val EXCEL = "excel"
+    const val AI_SETTINGS = "ai-settings"
+    const val INSIGHTS = "insights"
+    const val MERCHANT_RULES = "merchant-rules"
     const val BILLS = "bills"
     const val BILL_NEW = "bill-new"
     const val BILL_DETAIL = "bill?id={id}"
@@ -163,6 +177,13 @@ fun AppRoot() {
             composable(Routes.RECEIPT_SCAN) { StatementImportScreen(nav, receipts = true) }
             composable(Routes.KEYWORD_RULES) { KeywordRulesScreen(nav) }
             composable(Routes.APPEARANCE) { AppearanceScreen(nav) }
+            composable(Routes.AUTO_CAPTURE) { AutoCaptureScreen(nav) }
+            composable(Routes.TOOLS) { ToolsScreen(nav) }
+            composable(Routes.CAPTURE_CHECK) { CaptureCheckScreen(nav) }
+            composable(Routes.EXCEL) { ExcelScreen(nav) }
+            composable(Routes.AI_SETTINGS) { AiSettingsScreen(nav) }
+            composable(Routes.INSIGHTS) { InsightsScreen(nav) }
+            composable(Routes.MERCHANT_RULES) { MerchantRulesScreen(nav) }
             composable(Routes.BILLS) { BillsScreen(nav) }
             composable(Routes.BILL_NEW) { BillEditScreen(nav) }
             composable(Routes.BILL_DETAIL, listOf(idArg)) { BillDetailScreen(nav, it.arguments?.getLong("id") ?: 0L) }

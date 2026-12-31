@@ -37,6 +37,7 @@ import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.backup.RestoreException
 import com.hiroshi.bonchosu.backup.RestoreProblem
 import com.hiroshi.bonchosu.core.Periods
+import com.hiroshi.bonchosu.ui.components.Notice
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
 import com.hiroshi.bonchosu.ui.components.appContainer
@@ -152,9 +153,3 @@ fun BackupScreen(nav: NavController) {
     }
 }
 
-@Composable
-private fun Notice(text: String, background: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color) {
-    Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(text, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
-    }
-}

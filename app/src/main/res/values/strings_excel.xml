@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Excel import / export screen -->
+    <string name="xl_title">Excel import &amp; export</string>
+    <string name="xl_intro">Type entries in a spreadsheet and bring them in, or take everything out with a summary.</string>
+    <string name="xl_template_title">Template</string>
+    <string name="xl_template_hint">An empty sheet with dropdowns for your wallets and categories. Fill it in Excel, Google Sheets or WPS, then import it here.</string>
+    <string name="xl_template_button">Get the template</string>
+    <string name="xl_template_saved">Template saved. Fill it in, then import it below.</string>
+    <string name="xl_import_title">Import</string>
+    <string name="xl_import_hint">Entries are saved as confirmed, since you typed them yourself. Ones already recorded (same wallet, type and amount that day) are skipped.</string>
+    <string name="xl_import_button">Choose .xlsx file</string>
+    <plurals name="xl_preview_ready">
+        <item quantity="one">%d entry ready to import</item>
+        <item quantity="other">%d entries ready to import</item>
+    </plurals>
+    <plurals name="xl_preview_dupes">
+        <item quantity="one">%d already recorded, will be skipped</item>
+        <item quantity="other">%d already recorded, will be skipped</item>
+    </plurals>
+    <plurals name="xl_preview_problems">
+        <item quantity="one">%d row needs fixing (it won\'t be imported)</item>
+        <item quantity="other">%d rows need fixing (they won\'t be imported)</item>
+    </plurals>
+    <string name="xl_problem_line">Row %1$d: %2$s</string>
+    <string name="xl_problem_bad_date">date not recognised (use 2026-12-29 or 29/12/2026)</string>
+    <string name="xl_problem_bad_amount">amount missing or not a number</string>
+    <string name="xl_problem_unknown_type">type should be Expense, Income or Transfer</string>
+    <string name="xl_problem_no_wallet">wallet missing</string>
+    <string name="xl_problem_unknown_wallet">no wallet with that name</string>
+    <string name="xl_problem_no_to_wallet">transfer needs a To wallet</string>
+    <string name="xl_problem_same_wallet">transfer to the same wallet</string>
+    <string name="xl_problem_currency_mismatch">transfer between wallets in different currencies</string>
+    <string name="xl_more_problems">…and %d more</string>
+    <string name="xl_new_categories">Create new categories</string>
+    <string name="xl_new_categories_hint">%1$s. Off: those entries are saved without a category.</string>
+    <plurals name="xl_import_confirm">
+        <item quantity="one">Import %d entry</item>
+        <item quantity="other">Import %d entries</item>
+    </plurals>
+    <plurals name="xl_import_done">
+        <item quantity="one">Imported %d entry</item>
+        <item quantity="other">Imported %d entries</item>
+    </plurals>
+    <string name="xl_nothing_to_import">Nothing to import from this file.</string>
+    <string name="xl_export_title">Export</string>
+    <string name="xl_export_hint">A Summary sheet (income, spending, net, savings rate, by category, month and wallet) plus every confirmed entry. Wallets that aren\'t in your totals currency are left out.</string>
+    <string name="xl_export_button">Export to Excel</string>
+    <string name="xl_range_this_month">This month</string>
+    <string name="xl_range_last_month">Last month</string>
+    <string name="xl_range_this_year">This year</string>
+    <string name="xl_range_all">All time</string>
+    <plurals name="xl_export_done">
+        <item quantity="one">Exported %d entry</item>
+        <item quantity="other">Exported %d entries</item>
+    </plurals>
+    <string name="xl_error_file">This file can\'t be read. Save it as .xlsx (Excel workbook) and try again.</string>
+    <string name="xl_error_no_sheet">No sheet with Date and Amount columns found. Start from the template.</string>
+    <string name="xl_error_generic">Something went wrong. Nothing was changed.</string>
+
+    <!-- Inside the spreadsheet files -->
+    <string name="xl_sheet_transactions">Transactions</string>
+    <string name="xl_sheet_summary">Summary</string>
+    <string name="xl_sheet_lists">Lists</string>
+    <string name="xl_sheet_howto">How to fill</string>
+    <string name="xl_date">Date</string>
+    <string name="xl_type">Type</string>
+    <string name="xl_amount">Amount</string>
+    <string name="xl_category">Category</string>
+    <string name="xl_wallet">Wallet</string>
+    <string name="xl_to_wallet">To wallet</string>
+    <string name="xl_merchant">Merchant</string>
+    <string name="xl_note">Note</string>
+    <string name="xl_example">Example row</string>
+    <string name="xl_example_note">Iced latte</string>
+    <string-array name="xl_instructions">
+        <item>One entry per row on the Transactions sheet, starting at row 2. Leave the header row as it is.</item>
+        <item>Date: 2026-12-29 or 29/12/2026 (day first). A date cell from Excel works too.</item>
+        <item>Type: Expense, Income or Transfer. Left empty = Expense.</item>
+        <item>Amount: whole rupiah, no minus sign (35000 or Rp 35.000).</item>
+        <item>Category and Wallet: pick from the dropdowns. A category that doesn\'t exist yet can be created when you import.</item>
+        <item>To wallet: only for transfers.</item>
+        <item>Merchant and Note are optional. A merchant you fill in is remembered, so later captures from it get the same category.</item>
+    </string-array>
+    <string name="xl_summary_title">Bonchosu summary</string>
+    <string name="xl_period">Period</string>
+    <string name="xl_generated">Generated</string>
+    <string name="xl_income">Income</string>
+    <string name="xl_spent">Spent</string>
+    <string name="xl_net">Net</string>
+    <string name="xl_savings_rate">Savings rate</string>
+    <string name="xl_count">Transactions</string>
+    <string name="xl_spending_by_category">Spending by category</string>
+    <string name="xl_income_by_category">Income by category</string>
+    <string name="xl_share">Share</string>
+    <string name="xl_by_month">By month</string>
+    <string name="xl_month">Month</string>
+    <string name="xl_by_wallet">By wallet</string>
+    <string name="xl_money_in">Money in</string>
+    <string name="xl_money_out">Money out</string>
+    <string name="xl_in_reports">In reports</string>
+    <string name="xl_yes">Yes</string>
+    <string name="xl_no">No</string>
+    <string name="xl_summary_note">Totals leave out transfers and entries excluded from reports.</string>
+</resources>

@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Periods
 import com.hiroshi.bonchosu.data.db.CategoryType
 import com.hiroshi.bonchosu.data.db.Frequency
@@ -88,7 +89,8 @@ fun RecurringScreen(nav: NavController) {
     val c = appContainer()
     val vm: RecurringViewModel = viewModel { RecurringViewModel(c) }
     val rules by vm.rules.collectAsStateWithLifecycle()
-    val wallets by rememberWallets(c)
+    val walletFlow = remember(c) { c.db.walletDao().observeEverything() }
+    val wallets by walletFlow.collectAsStateWithLifecycle(emptyList())
 
     ScreenScaffold(
         title = stringResource(R.string.recurring),
@@ -110,12 +112,13 @@ fun RecurringScreen(nav: NavController) {
             item { Text(stringResource(R.string.recurring_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (rules.isEmpty()) item { EmptyState(stringResource(R.string.no_recurring)) }
             items(rules, key = { it.id }) { r ->
+                val wallet = wallets.firstOrNull { it.id == r.walletId }
                 SectionCard(Modifier.clickable { nav.navigate(Routes.recurring(r.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(r.note.ifBlank { rememberCategoryName(c, r.categoryId).takeIf { r.type != TxType.TRANSFER } ?: txTypeLabel(r.type) },
                                 fontWeight = FontWeight.Bold)
-                            val walletName = wallets.firstOrNull { it.id == r.walletId }?.name.orEmpty()
+                            val walletName = wallet?.name.orEmpty()
                             Text(
                                 frequencyLabel(r.frequency) + " · " + walletName,
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +129,7 @@ fun RecurringScreen(nav: NavController) {
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(signedAmount(r.type, r.amount), fontWeight = FontWeight.Bold, color = amountColor(r.type))
+                            Text(signedAmount(r.type, r.amount, Currency.fromCode(wallet?.currency)), fontWeight = FontWeight.Bold, color = amountColor(r.type))
                             Switch(checked = r.active, onCheckedChange = { vm.setActive(r, it) })
                         }
                     }
@@ -186,6 +189,10 @@ class RecurringEditViewModel(private val c: AppContainer) : ViewModel() {
         }
         if (error != null) { _form.update { it.copy(error = error) }; return }
         viewModelScope.launch {
+            if (f.type == TxType.TRANSFER && !c.wallets.canTransfer(f.walletId!!, f.toWalletId!!)) {
+                _form.update { it.copy(error = R.string.error_transfer_currency) }
+                return@launch
+            }
             val startMs = Periods.startOfDay(f.start)
             val o = f.original
             // Changing the start date re-plans the schedule from it; otherwise keep where the rule is.
@@ -219,7 +226,11 @@ fun RecurringEditScreen(nav: NavController, id: Long) {
     LaunchedEffect(id) { vm.load(id) }
     val f by vm.form.collectAsStateWithLifecycle()
     val categories by rememberCategories(c)
-    val wallets by rememberWallets(c)
+    val walletFlow = remember(c) { c.db.walletDao().observeEverything() }
+    val allWallets by walletFlow.collectAsStateWithLifecycle(emptyList())
+    val wallets = allWallets.filter { !it.archived }
+    // The amount is in the rule's wallet currency. It can only change while no amount has been entered.
+    val cur = Currency.fromCode(allWallets.firstOrNull { it.id == f.walletId }?.currency)
     var confirmDelete by remember { mutableStateOf(false) }
 
     ScreenScaffold(
@@ -233,7 +244,7 @@ fun RecurringEditScreen(nav: NavController, id: Long) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SegmentedChoice(TxType.entries, f.type, { txTypeLabel(it) }, { t -> vm.edit { it.copy(type = t, categoryId = null) } })
-            AmountField(f.digits, { d -> vm.edit { it.copy(digits = d) } })
+            AmountField(f.digits, { d -> vm.edit { it.copy(digits = d) } }, currency = cur)
             if (f.type != TxType.TRANSFER) {
                 val wanted = if (f.type == TxType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
                 val options = categories.filter { it.type == wanted && !it.archived }
@@ -245,12 +256,21 @@ fun RecurringEditScreen(nav: NavController, id: Long) {
             }
             DropdownField(
                 label = stringResource(if (f.type == TxType.TRANSFER) R.string.from_wallet else R.string.wallet),
-                options = wallets, selected = wallets.firstOrNull { it.id == f.walletId },
-                optionLabel = { it.name }, onSelect = { w -> vm.edit { it.copy(walletId = w.id) } },
+                options = if (f.digits.isEmpty()) wallets else wallets.filter { Currency.fromCode(it.currency) == cur },
+                selected = wallets.firstOrNull { it.id == f.walletId },
+                optionLabel = { it.name },
+                onSelect = { w ->
+                    vm.edit { form ->
+                        // A transfer's other wallet must share the currency; drop it if the new one doesn't.
+                        val toOk = allWallets.firstOrNull { it.id == form.toWalletId }?.currency == w.currency
+                        form.copy(walletId = w.id, toWalletId = form.toWalletId.takeIf { toOk })
+                    }
+                },
             )
             if (f.type == TxType.TRANSFER) {
                 DropdownField(
-                    label = stringResource(R.string.to_wallet), options = wallets.filter { it.id != f.walletId },
+                    label = stringResource(R.string.to_wallet),
+                    options = wallets.filter { it.id != f.walletId && Currency.fromCode(it.currency) == cur },
                     selected = wallets.firstOrNull { it.id == f.toWalletId },
                     optionLabel = { it.name }, onSelect = { w -> vm.edit { it.copy(toWalletId = w.id) } },
                 )

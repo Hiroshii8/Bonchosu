@@ -77,10 +77,12 @@ class BillRepository(private val db: AppDatabase) {
         val paidByMe = bill.people.none { it.isPayer }
         val occurredAt = Periods.startOfDay(bill.date) + NOON_MS
 
+        val currency = requireNotNull(db.walletDao().get(bill.walletId)) { "wallet is gone" }.currency
         val billId = dao.insert(
             BillEntity(
                 merchant = bill.merchant, occurredAt = occurredAt, total = totals.total, paidByMe = paidByMe,
                 myShare = totals.myShare, walletId = bill.walletId, categoryId = bill.categoryId,
+                currency = currency,
             )
         )
         val personIds = bill.people.associate { p ->

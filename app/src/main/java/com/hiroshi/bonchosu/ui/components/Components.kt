@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.hiroshi.bonchosu.AppContainer
 import com.hiroshi.bonchosu.BonchosuApplication
 import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.core.Currency
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.TransactionRow
 import com.hiroshi.bonchosu.data.db.TxSource
@@ -116,10 +117,6 @@ fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ge
 @Composable
 fun formatDate(date: LocalDate): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()).format(date)
-
-@Composable
-fun formatDayHeader(date: LocalDate): String =
-    DateTimeFormatter.ofPattern("EEEE, d MMMM", currentLocale()).format(date)
 
 @Composable
 fun formatMonth(date: LocalDate): String =
@@ -280,10 +277,10 @@ fun amountColor(type: TxType): Color = when (type) {
     TxType.TRANSFER -> Brand.Muted
 }
 
-fun signedAmount(type: TxType, amount: Long): String = when (type) {
-    TxType.INCOME -> "+" + Money.format(amount)
-    TxType.EXPENSE -> Money.format(-amount)
-    TxType.TRANSFER -> Money.format(amount)
+fun signedAmount(type: TxType, amount: Long, currency: Currency = Currency.DEFAULT): String = when (type) {
+    TxType.INCOME -> "+" + Money.format(amount, currency)
+    TxType.EXPENSE -> Money.format(-amount, currency)
+    TxType.TRANSFER -> Money.format(amount, currency)
 }
 
 /**
@@ -325,7 +322,7 @@ fun TransactionItem(
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(signedAmount(row.type, row.amount), color = amountColor(row.type), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text(signedAmount(row.type, row.amount, Currency.fromCode(row.currency)), color = amountColor(row.type), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             if (caption != null) Text(caption, color = Brand.Muted, fontSize = 12.sp)
         }
     }
@@ -343,6 +340,39 @@ fun TransactionGroup(rows: List<TransactionRow>, onClick: (TransactionRow) -> Un
 }
 
 // ---------- Inputs ----------
+
+/**
+ * Shows minor units with [exponent] decimals: "1250" (exponent 2) as "12.50", "125000" as "1,250.00".
+ * The field keeps plain digits, so the cursor maps between the two.
+ */
+class MinorUnitsTransformation(private val exponent: Int) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val pad = maxOf(0, exponent + 1 - raw.length)
+        val padded = "0".repeat(pad) + raw
+        val intLen = padded.length - exponent
+        val out = StringBuilder()
+        val paddedToTrans = IntArray(padded.length + 1)
+        for (i in padded.indices) {
+            if (i in 1 until intLen && (intLen - i) % 3 == 0) out.append(',')
+            if (i == intLen) out.append('.')
+            paddedToTrans[i] = out.length
+            out.append(padded[i])
+        }
+        paddedToTrans[padded.length] = out.length
+        val origToTrans = IntArray(raw.length + 1) { k -> paddedToTrans[k + pad] }
+        val transToOrig = IntArray(out.length + 1)
+        var o = 0
+        for (t in 0..out.length) {
+            while (o < raw.length && origToTrans[o] < t) o++
+            transToOrig[t] = o
+        }
+        return TransformedText(AnnotatedString(out.toString()), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = origToTrans[offset.coerceIn(0, raw.length)]
+            override fun transformedToOriginal(offset: Int) = transToOrig[offset.coerceIn(0, out.length)]
+        })
+    }
+}
 
 /** Shows "1250000" as "1.250.000" while the field keeps plain digits. */
 class ThousandsTransformation : VisualTransformation {
@@ -369,17 +399,27 @@ class ThousandsTransformation : VisualTransformation {
     }
 }
 
-/** Rupiah amount input: digits only, grouped with dots, "Rp" prefix. Value is the plain digit string. */
+/**
+ * Amount input in [currency]: digits only, with the currency prefix. The value is the plain digit string of
+ * minor units (rupiah, or cents for USD), so for a currency with decimals "1250" shows as "12.50".
+ */
 @Composable
-fun AmountField(digits: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, label: String = stringResource(R.string.amount)) {
+fun AmountField(
+    digits: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.amount),
+    currency: Currency = Currency.DEFAULT,
+) {
+    val prefix = if (currency.symbol.last().isLetter()) currency.symbol + " " else currency.symbol
     OutlinedTextField(
         value = digits,
         onValueChange = { v -> onChange(v.filter(Char::isDigit).trimStart('0').take(13)) },
         label = { Text(label) },
-        prefix = { Text("Rp ") },
+        prefix = { Text(prefix) },
         singleLine = true,
         textStyle = MaterialTheme.typography.headlineSmall,
-        visualTransformation = ThousandsTransformation(),
+        visualTransformation = if (currency.exponent == 0) ThousandsTransformation() else MinorUnitsTransformation(currency.exponent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.fillMaxWidth(),
     )
@@ -513,11 +553,11 @@ fun TimeField(label: String, time: LocalTime, onChange: (LocalTime) -> Unit, mod
 
 /** "‹ October 2026 ›" */
 @Composable
-fun PeriodSwitcher(label: String, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+fun PeriodSwitcher(label: String, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, nextEnabled: Boolean = true) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) { Icon(Icons.Default.ChevronLeft, stringResource(R.string.previous_period)) }
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        IconButton(onClick = onNext) { Icon(Icons.Default.ChevronRight, stringResource(R.string.next_period)) }
+        IconButton(onClick = onNext, enabled = nextEnabled) { Icon(Icons.Default.ChevronRight, stringResource(R.string.next_period)) }
     }
 }
 
@@ -546,3 +586,20 @@ fun BudgetBar(fraction: Float, near: Boolean, over: Boolean, modifier: Modifier 
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(10.dp).clip(CircleShape).background(color))
     }
 }
+
+/** A full-width tinted message box. */
+@Composable
+fun Notice(text: String, background: Color, ink: Color, weight: FontWeight? = FontWeight.SemiBold) {
+    Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(text, color = ink, fontSize = 13.sp, fontWeight = weight, modifier = Modifier.padding(12.dp))
+    }
+}
+
+/** A [Notice] in the standard colours: red for a warning, accent otherwise. */
+@Composable
+fun Notice(text: String, warning: Boolean) = Notice(
+    text,
+    background = if (warning) MaterialTheme.colorScheme.errorContainer else Brand.AccentSoft,
+    ink = if (warning) MaterialTheme.colorScheme.onErrorContainer else Brand.Accent,
+    weight = null,
+)

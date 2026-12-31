@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Per-merchant auto-confirm -->
+    <string name="auto_tick">Auto-confirm %1$s as %2$s next time</string>
+    <string name="merchants_title">Remembered merchants</string>
+    <string name="merchants_hint">Choose which merchants skip review</string>
+    <string name="merchants_intro">Every merchant you confirmed keeps its category. Only the ones switched on here skip review; the rest still wait for you, already categorised. Changing a merchant\'s category switches it off until you say yes again.</string>
+    <string name="merchants_empty">No merchants yet. Confirm a captured payment and it shows up here.</string>
+    <string name="merchants_auto">auto-confirmed</string>
+    <string name="merchants_ask">asks you first</string>
+    <string name="merchants_forget">Forget merchant</string>
+
+    <!-- Home size -->
+    <string name="home_size">Home size</string>
+    <string name="home_size_hint">Only for the Home screen, on top of the app size in Appearance.</string>
+    <string name="size_larger">Larger</string>
+
+    <!-- AI provider -->
+    <string name="ai_provider">Provider</string>
+    <string name="ai_provider_claude">Claude · Anthropic</string>
+    <string name="ai_provider_gemini">Gemini · Google</string>
+    <string name="ai_gemini_privacy">Heads-up: on Gemini\'s free tier, Google may use what you send to improve its products, and people may review it. For bank data, use a key from a billed Google Cloud project, where Google says it doesn\'t.</string>
+    <string name="ai_key_hint_gemini">Create one at aistudio.google.com → Get API key. Each provider keeps its own key.</string>
+    <string name="ai_model_gemini_pro">Gemini 4 Carbon · smartest</string>
+    <string name="ai_model_gemini_lite">Gemini 3.5 Flash-Lite · cheapest</string>
+    <string name="ai_model_hint_gemini">Billed to your Google account at Google\'s current prices. Flash-Lite is plenty for sorting categories.</string>
+    <!-- Ask in the Claude app -->
+    <string name="insights_ask_claude">Ask Claude 💬</string>
+    <string name="insights_ask_gemini">Ask Gemini ✨</string>
+    <string name="insights_ask_claude_hint">Uses your Claude or Gemini app (and its plan), no API key or credit needed. Opens it with the selected month\'s numbers attached as a CSV plus a short brief, ready to send; the answer stays in that app.</string>
+    <!-- Quota (Gemini) -->
+    <string name="ai_outcome_no_quota">This key has no quota left for this model. On Gemini\'s free tier the strongest models often get none at all: switch to Gemini 3.5 Flash-Lite in Settings → AI assistant, wait for the daily reset, or turn on billing.</string>
+    <string name="ai_key_no_quota">Key saved, but it has no quota for this model. Try Gemini 3.5 Flash-Lite, or turn on billing for the key.</string>
+    <!-- Busy vs offline -->
+    <string name="ai_outcome_busy">The AI is overloaded right now (it happens on busy hours, especially on free tiers). Tried 3 times; give it a minute and tap again, or ask Claude or Gemini in their app.</string>
+    <string name="ai_outcome_offline">You\'re offline. Connect and tap again.</string>
+    <string name="insights_paste_message">Message copied: tap the chat box and paste, then send.</string>
+    <!-- Split bill: AI receipt reading -->
+    <string name="bill_read_by_ai">✨ Read by the AI assistant from the photo. Still check names and prices before splitting.</string>
+    <string name="bill_read_by_phone_ai_failed">Read on the phone only. AI: %1$s</string>
+    <string name="bill_read_by_phone_better">The phone\'s reading matched the printed total better than the AI\'s, so that one is shown.</string>
+    <string name="ai_receipts">Read receipts with AI</string>
+    <string name="ai_receipts_hint">For Scan receipts and Split bill: sends each photo you pick and its OCR text, for a more accurate reading. Off: read on the phone only.</string>
+    <string name="bill_receipt_intro_ai">Scan a receipt or type the orders in. With the AI assistant on, the photo and its text go to your AI provider to read items, tax and fees more accurately; the photo is deleted from this phone once it\'s read.</string>
+    <string name="ai_outcome_secure_connection">Couldn\'t make a secure connection. Something on this network (an antivirus, VPN or office proxy) is intercepting HTTPS. Try another network.</string>
+</resources>

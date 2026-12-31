@@ -117,7 +117,7 @@ including your theme) into one file. Save it to Google Drive and load it back on
 3. Tap **+** to add a payment by hand, or use the quick actions on Home:
    - **Scan receipt** to turn receipt photos into expenses
    - **Auto-capture** to read bank notifications
-   - **Settings → Import e-statement** for your monthly statement
+   - **Settings → Tools → Import e-statement** for your monthly statement
 4. When the bell on Home shows a dot, open the review inbox and tap **Confirm**.
 5. Make it yours in **Settings → Appearance**.
 6. Every so often: **Settings → Backup & restore → Save backup file**, then pick Google Drive.
@@ -125,7 +125,7 @@ including your theme) into one file. Save it to Google Drive and load it back on
 ## Questions
 
 **My bank's notifications aren't picked up.**
-Check that the app is ticked in **Settings → Labs → Apps to capture from**, and that notification access shows
+Check that the app is ticked in **Settings → Auto-capture → Apps to capture from**, and that notification access shows
 "Granted". Some banks word things unusually. Payments the app doesn't recognise are simply skipped, never guessed.
 
 **A category keeps coming out wrong.**

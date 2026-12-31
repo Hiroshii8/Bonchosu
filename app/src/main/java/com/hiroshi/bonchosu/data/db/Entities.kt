@@ -29,6 +29,8 @@ data class BillEntity(
     val myShareTxId: Long? = null,
     val othersShareTxId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Currency of every amount on the bill. Kept here so it survives deleting the wallet. */
+    @ColumnInfo(defaultValue = "IDR") val currency: String = "IDR",
 )
 
 @Entity(
@@ -175,6 +177,8 @@ data class BudgetEntity(
     val period: BudgetPeriod = BudgetPeriod.MONTHLY,
     /** Percentages that trigger a notification, e.g. "50,75,100". Empty = no alerts for this budget. */
     @ColumnInfo(defaultValue = "50,75,100") val alertLevels: String = "50,75,100",
+    /** Currency of [amount]. Only expenses in it count towards this budget. */
+    @ColumnInfo(defaultValue = "IDR") val currency: String = "IDR",
 )
 
 @Entity(
@@ -204,12 +208,26 @@ data class RecurringEntity(
     val active: Boolean = true,
 )
 
-/** Learned merchant → category mapping, written when you confirm or fix a captured transaction. */
+/**
+ * Learned merchant → category mapping, written when you confirm or fix a captured transaction.
+ * [autoConfirm]: you said yes to "auto-confirm this merchant next time", so its payments skip review.
+ * Changing the merchant's category clears it, so a new category is never auto-confirmed without asking again.
+ */
 @Entity(tableName = "merchant_rules")
 data class MerchantRuleEntity(
     @PrimaryKey val merchantKey: String,
     val categoryId: Long,
     val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val autoConfirm: Boolean = false,
+)
+
+/** A remembered merchant with its category, for the "Remembered merchants" screen. */
+data class MerchantRuleRow(
+    val merchantKey: String,
+    val categoryId: Long,
+    val autoConfirm: Boolean,
+    val categoryName: String?,
+    @ColumnInfo(name = "categoryKey") val categoryKey: String?,
 )
 
 /**
@@ -241,6 +259,15 @@ data class KeywordRuleRow(
     val categoryColor: Int,
 )
 
+/** The parts of an expense that budgets need. */
+data class ExpenseRow(
+    val amount: Long,
+    val walletId: Long,
+    val categoryId: Long?,
+    val occurredAt: Long,
+    val currency: String,
+)
+
 data class WalletWithBalance(
     @Embedded val wallet: WalletEntity,
     val balance: Long,
@@ -258,6 +285,8 @@ data class TransactionRow(
     val excludeFromReport: Boolean,
     val walletId: Long,
     val walletName: String,
+    /** Currency of the source wallet; the amount is in its minor units. */
+    val currency: String = "IDR",
     val toWalletId: Long?,
     val toWalletName: String?,
     val categoryId: Long?,
@@ -279,4 +308,45 @@ data class MonthTotal(
     val month: String,
     val income: Long,
     val expense: Long,
+)
+
+/**
+ * What the AI check said about a captured transaction under review. One row per transaction, deleted with it.
+ * [categoryId] is the suggestion (null = none fits); [confidence] is HIGH, MEDIUM or LOW.
+ */
+@Entity(
+    tableName = "ai_reviews",
+    foreignKeys = [
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["txId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("categoryId")],
+)
+data class AiReviewEntity(
+    @PrimaryKey val txId: Long,
+    val categoryId: Long?,
+    val confidence: String,
+    val reason: String,
+    val model: String,
+    val checkedAt: Long = System.currentTimeMillis(),
+)
+
+/** A saved finance-insights result for one month ("2026-12"), as the JSON the model returned. */
+@Entity(tableName = "ai_insights")
+data class AiInsightEntity(
+    @PrimaryKey val month: String,
+    val json: String,
+    val model: String,
+    val language: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** A review row with its AI note, for the Review screen. */
+data class AiNoteRow(
+    val txId: Long,
+    val categoryId: Long?,
+    val confidence: String,
+    val reason: String,
+    val categoryName: String?,
+    @ColumnInfo(name = "categoryKey") val categoryKey: String?,
 )

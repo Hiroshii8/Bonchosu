@@ -28,6 +28,11 @@ android {
         }
     }
 
+    packaging {
+        // Post-quantum crypto tables from BouncyCastle (pulled in by PDFBox): over 4 MB, never used to open a PDF.
+        resources.excludes += "org/bouncycastle/pqc/**"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -72,6 +77,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation(libs.anthropic.java)
+    implementation(libs.okhttp) // Gemini REST calls (the Anthropic SDK uses the same version)
     implementation(libs.pdfbox.android)
     implementation(libs.mlkit.text.recognition)
 

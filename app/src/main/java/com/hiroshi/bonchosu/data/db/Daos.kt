@@ -37,10 +37,26 @@ interface WalletDao {
     @Query("SELECT * FROM wallets WHERE archived = 0 ORDER BY id")
     fun observeActive(): Flow<List<WalletEntity>>
 
+    /** Archived wallets too, for rows (like recurring rules) that still point at one. */
+    @Query("SELECT * FROM wallets ORDER BY id")
+    fun observeEverything(): Flow<List<WalletEntity>>
+
     @Query("SELECT * FROM wallets WHERE id = :id")
     suspend fun get(id: Long): WalletEntity?
 
-    @Query("SELECT * FROM wallets WHERE captureSource = :source AND archived = 0 ORDER BY id LIMIT 1")
+    /** Everything that holds an amount in this wallet's currency. A wallet with any can't change currency. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM transactions WHERE walletId = :id OR toWalletId = :id)
+             + (SELECT COUNT(*) FROM recurring WHERE walletId = :id OR toWalletId = :id)
+             + (SELECT COUNT(*) FROM bills WHERE walletId = :id)
+             + (SELECT COUNT(*) FROM budgets WHERE walletId = :id)
+        """
+    )
+    suspend fun currencyUses(id: Long): Int
+
+    /** Captured amounts are rupiah, so a wallet since switched to another currency doesn't match. */
+    @Query("SELECT * FROM wallets WHERE captureSource = :source AND archived = 0 AND currency = 'IDR' ORDER BY id LIMIT 1")
     suspend fun findByCaptureSource(source: String): WalletEntity?
 
     @Query("SELECT * FROM wallets WHERE archived = 0 ORDER BY id LIMIT 1")
@@ -88,7 +104,8 @@ interface TransactionDao {
     @Query(
         """
         SELECT t.id, t.type, t.amount, t.occurredAt, t.note, t.merchant, t.source, t.status,
-               t.excludeFromReport, t.walletId, w.name AS walletName, t.toWalletId, tw.name AS toWalletName,
+               t.excludeFromReport, t.walletId, w.name AS walletName, w.currency AS currency,
+               t.toWalletId, tw.name AS toWalletName,
                t.categoryId, c.name AS categoryName, c.builtinKey AS categoryKey, c.colorIndex AS categoryColor
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
@@ -109,7 +126,8 @@ interface TransactionDao {
     @Query(
         """
         SELECT t.id, t.type, t.amount, t.occurredAt, t.note, t.merchant, t.source, t.status,
-               t.excludeFromReport, t.walletId, w.name AS walletName, t.toWalletId, tw.name AS toWalletName,
+               t.excludeFromReport, t.walletId, w.name AS walletName, w.currency AS currency,
+               t.toWalletId, tw.name AS toWalletName,
                t.categoryId, c.name AS categoryName, c.builtinKey AS categoryKey, c.colorIndex AS categoryColor
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
@@ -139,6 +157,16 @@ interface TransactionDao {
     @Query("UPDATE transactions SET status = 'CONFIRMED' WHERE id IN (:ids)")
     suspend fun confirm(ids: List<Long>)
 
+    /** Confirmed entries that name a merchant and have a category, oldest first (for rebuilding merchant memory). */
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE status = 'CONFIRMED' AND merchant IS NOT NULL AND categoryId IS NOT NULL AND type != 'TRANSFER'
+        ORDER BY occurredAt, id
+        """
+    )
+    suspend fun confirmedWithMerchant(): List<TransactionEntity>
+
     /** Duplicate guard for captures: same wallet, type and amount within a time window. */
     @Query(
         """
@@ -159,12 +187,12 @@ interface TransactionDao {
         JOIN wallets w ON w.id = t.walletId
         LEFT JOIN categories c ON c.id = t.categoryId
         WHERE t.type = :type AND t.status = 'CONFIRMED' AND t.excludeFromReport = 0
-          AND w.excludeFromTotal = 0 AND t.occurredAt BETWEEN :fromMs AND :toMs
+          AND w.excludeFromTotal = 0 AND w.currency = :currency AND t.occurredAt BETWEEN :fromMs AND :toMs
         GROUP BY t.categoryId
         ORDER BY total DESC
         """
     )
-    fun observeCategoryTotals(type: TxType, fromMs: Long, toMs: Long): Flow<List<CategoryTotal>>
+    fun observeCategoryTotals(type: TxType, fromMs: Long, toMs: Long, currency: String): Flow<List<CategoryTotal>>
 
     @Query(
         """
@@ -174,22 +202,24 @@ interface TransactionDao {
         FROM transactions t
         JOIN wallets w ON w.id = t.walletId
         WHERE t.status = 'CONFIRMED' AND t.excludeFromReport = 0 AND w.excludeFromTotal = 0
+          AND w.currency = :currency
           AND t.type != 'TRANSFER' AND t.occurredAt BETWEEN :fromMs AND :toMs
         GROUP BY month
         ORDER BY month
         """
     )
-    fun observeMonthTotals(fromMs: Long, toMs: Long): Flow<List<MonthTotal>>
+    fun observeMonthTotals(fromMs: Long, toMs: Long, currency: String): Flow<List<MonthTotal>>
 
-    /** Expense rows used for budget progress (small: one period's worth). */
+    /** Expense rows used for budget progress (small: one period's worth), each with its wallet's currency. */
     @Query(
         """
-        SELECT t.* FROM transactions t
+        SELECT t.amount, t.walletId, t.categoryId, t.occurredAt, w.currency AS currency FROM transactions t
+        JOIN wallets w ON w.id = t.walletId
         WHERE t.type = 'EXPENSE' AND t.status = 'CONFIRMED' AND t.excludeFromReport = 0
           AND t.occurredAt BETWEEN :fromMs AND :toMs
         """
     )
-    fun observeExpenses(fromMs: Long, toMs: Long): Flow<List<TransactionEntity>>
+    fun observeExpenses(fromMs: Long, toMs: Long): Flow<List<ExpenseRow>>
 }
 
 @Dao
@@ -232,6 +262,27 @@ interface MerchantRuleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(rule: MerchantRuleEntity)
+
+    @Query("DELETE FROM merchant_rules WHERE merchantKey = :key")
+    suspend fun delete(key: String)
+
+    @Query("SELECT * FROM merchant_rules WHERE merchantKey = :key")
+    suspend fun get(key: String): MerchantRuleEntity?
+
+    @Query("UPDATE merchant_rules SET autoConfirm = :on WHERE merchantKey = :key")
+    suspend fun setAutoConfirm(key: String, on: Boolean)
+
+    @Query("SELECT merchantKey FROM merchant_rules WHERE autoConfirm = 1")
+    fun observeAutoKeys(): Flow<List<String>>
+
+    @Query(
+        """
+        SELECT r.merchantKey, r.categoryId, r.autoConfirm, c.name AS categoryName, c.builtinKey AS categoryKey
+        FROM merchant_rules r LEFT JOIN categories c ON c.id = r.categoryId
+        ORDER BY r.autoConfirm DESC, r.merchantKey
+        """
+    )
+    fun observeAll(): Flow<List<MerchantRuleRow>>
 }
 
 @Dao
@@ -341,4 +392,48 @@ abstract class AtomicDao {
         insertTx(tx)
         upsertRule(advanced)
     }
+}
+
+@Dao
+interface AiDao {
+    /** Review items the AI hasn't looked at yet (transfers are left to you). */
+    @Query(
+        """
+        SELECT t.* FROM transactions t
+        WHERE t.status = 'PENDING_REVIEW' AND t.type != 'TRANSFER'
+          AND NOT EXISTS (SELECT 1 FROM ai_reviews r WHERE r.txId = t.id)
+        ORDER BY t.occurredAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun unchecked(limit: Int): List<TransactionEntity>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM transactions t
+        WHERE t.status = 'PENDING_REVIEW' AND t.type != 'TRANSFER'
+          AND NOT EXISTS (SELECT 1 FROM ai_reviews r WHERE r.txId = t.id)
+        """
+    )
+    fun observeUncheckedCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putReviews(reviews: List<AiReviewEntity>)
+
+    @Query(
+        """
+        SELECT r.txId, r.categoryId, r.confidence, r.reason, c.name AS categoryName, c.builtinKey AS categoryKey
+        FROM ai_reviews r
+        JOIN transactions t ON t.id = r.txId
+        LEFT JOIN categories c ON c.id = r.categoryId
+        WHERE t.status = 'PENDING_REVIEW'
+        """
+    )
+    fun observeNotes(): Flow<List<AiNoteRow>>
+
+    @Query("SELECT * FROM ai_insights WHERE month = :month")
+    fun observeInsight(month: String): Flow<AiInsightEntity?>
+
+    @Upsert
+    suspend fun putInsight(insight: AiInsightEntity)
 }

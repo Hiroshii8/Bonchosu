@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.capture
 
+import com.hiroshi.bonchosu.data.takesRupiah
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.data.db.WalletEntity
@@ -214,9 +215,9 @@ object ParserRegistry {
  * the one created for them (named after the app).
  */
 fun List<CaptureApp>.recordingInto(wallet: WalletEntity): List<CaptureApp> = filter { app ->
-    app.walletId == wallet.id ||
+    wallet.takesRupiah && (app.walletId == wallet.id ||
         (app.walletId == null && wallet.captureSource != null &&
-            (wallet.captureSource == app.label || wallet.captureSource == ParserRegistry.known(app.packageName)?.parser?.source))
+            (wallet.captureSource == app.label || wallet.captureSource == ParserRegistry.known(app.packageName)?.parser?.source)))
 }
 
 /** An app you picked for auto-capture. [walletId] null = a wallet named after the app, made on first capture. */

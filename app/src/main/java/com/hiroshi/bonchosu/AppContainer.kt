@@ -1,9 +1,20 @@
 package com.hiroshi.bonchosu
 
 import android.content.Context
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.hiroshi.bonchosu.ai.AiCheck
+import com.hiroshi.bonchosu.ai.AiKeyStore
+import com.hiroshi.bonchosu.ai.AiClient
+import com.hiroshi.bonchosu.ai.AiRouter
+import com.hiroshi.bonchosu.ai.ClaudeClient
+import com.hiroshi.bonchosu.ai.GeminiClient
+import com.hiroshi.bonchosu.ai.InsightsService
+import com.hiroshi.bonchosu.ai.ReceiptReader
 import com.hiroshi.bonchosu.backup.BackupManager
 import com.hiroshi.bonchosu.budget.BudgetNotifier
 import com.hiroshi.bonchosu.capture.CaptureController
+import com.hiroshi.bonchosu.capture.CaptureLog
 import com.hiroshi.bonchosu.capture.CaptureProcessor
 import com.hiroshi.bonchosu.data.BillRepository
 import com.hiroshi.bonchosu.data.BudgetRepository
@@ -13,6 +24,7 @@ import com.hiroshi.bonchosu.data.RecurringRepository
 import com.hiroshi.bonchosu.data.TransactionRepository
 import com.hiroshi.bonchosu.data.WalletRepository
 import com.hiroshi.bonchosu.data.db.AppDatabase
+import com.hiroshi.bonchosu.excel.ExcelService
 import com.hiroshi.bonchosu.data.settings.SettingsRepository
 import com.hiroshi.bonchosu.statement.OcrReader
 import com.hiroshi.bonchosu.statement.StatementImporter
@@ -30,7 +42,9 @@ class AppContainer(context: Context) {
 
     val wallets by lazy { WalletRepository(db) }
     val categories by lazy { CategoryRepository(db) }
-    val transactions by lazy { TransactionRepository(db) }
+    val transactions by lazy {
+        TransactionRepository(db, settings.settings.map { it.baseCurrency }.distinctUntilChanged())
+    }
     val keywordRules by lazy { KeywordRuleRepository(db, transactions) }
     val budgets by lazy { BudgetRepository(db, transactions) }
     val recurring by lazy { RecurringRepository(db) }
@@ -39,9 +53,19 @@ class AppContainer(context: Context) {
 
     val captureController by lazy { CaptureController(appContext) }
     val captureProcessor by lazy { CaptureProcessor(db, settings, transactions) }
+    val captureLog by lazy { CaptureLog(appContext) }
 
     val backup by lazy { BackupManager(appContext, db, settings) }
     val ocr by lazy { OcrReader(appContext) }
     val statementReader by lazy { StatementReader(appContext, ocr) }
-    val statementImporter by lazy { StatementImporter(db, transactions) }
+    val statementImporter by lazy { StatementImporter(db, transactions, settings) }
+    val excel by lazy { ExcelService(appContext, db, transactions) }
+
+    // AI features (off until you turn them on and add an API key)
+    val aiKeys by lazy { AiKeyStore(appContext) }
+    /** Claude or Gemini, whichever model you picked in Settings → AI assistant. */
+    val ai: AiClient by lazy { AiRouter(ClaudeClient(aiKeys), GeminiClient(aiKeys)) }
+    val aiCheck by lazy { AiCheck(appContext, db, settings, transactions, ai) }
+    val insights by lazy { InsightsService(appContext, db, settings, budgets, ai) }
+    val receipts by lazy { ReceiptReader(appContext, settings, ocr, ai, aiKeys) }
 }
