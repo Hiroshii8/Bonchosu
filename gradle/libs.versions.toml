@@ -1,9 +1,9 @@
 # Known-good versions that work together. Android Studio may suggest newer ones;
-# bump Kotlin and KSP together (KSP's version starts with the Kotlin version).
+# check that KSP and Room support a new Kotlin version before bumping it.
 [versions]
 agp = "9.1.0"
-kotlin = "2.2.10"
-ksp = "2.3.6"
+kotlin = "2.4.21"
+ksp = "2.3.16"
 coreKtx = "1.15.0"
 appcompat = "1.7.0"
 activityCompose = "1.9.3"

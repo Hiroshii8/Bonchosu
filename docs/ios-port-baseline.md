@@ -41,3 +41,16 @@ From the Kotlin compatibility guide:
 - Upgrade Kotlin first, on its own, and rerun this baseline before adding `shared/`.
 - Compose Multiplatform 1.13.0 is far ahead of the current Compose BOM. Expect the Android UI libraries, and possibly `compileSdk`, to move too (not checked).
 - The 0.2.0 version bump and release notes are still in `stash@{0}`. Apply them before the next release.
+
+## Kotlin upgrade (start of phase 1)
+
+Kotlin 2.2.10 → 2.4.21 and KSP 2.3.6 → 2.3.16. `kotlinOptions { jvmTarget }` became `kotlin { compilerOptions { ... } }`, which Kotlin 2.4 requires. AGP, Gradle, Room and Compose are unchanged.
+
+| Check | Result |
+|---|---|
+| `testDebugUnitTest` | 160 tests, 0 failures |
+| `connectedDebugAndroidTest` | 4 tests passed |
+| Debug app launch on emulator | home screen loads |
+| `assembleRelease` | passes, unsigned APK 48,798,974 bytes |
+
+The minified release build has not been run on a device (it is unsigned). The build still warns that the `org.jetbrains.kotlin.android` plugin is deprecated.
