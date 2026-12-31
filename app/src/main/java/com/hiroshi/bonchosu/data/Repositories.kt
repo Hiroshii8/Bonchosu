@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.data
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.db.ExpenseRow
 import androidx.room.withTransaction
 import com.hiroshi.bonchosu.capture.CategoryHints
@@ -36,7 +37,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 // Repositories = the service/data-access boundary. ViewModels never touch DAOs directly.
 

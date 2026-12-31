@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ai
 
+import com.hiroshi.bonchosu.core.dates.*
 import android.content.Context
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.Periods
@@ -13,8 +14,8 @@ import com.hiroshi.bonchosu.ui.categoryLabel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import java.util.Locale
 
 /** A saved insight and the language it was written in (so a language switch can offer a fresh one). */

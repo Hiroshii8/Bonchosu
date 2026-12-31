@@ -1,9 +1,10 @@
 package com.hiroshi.bonchosu.ai
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hiroshi.bonchosu.data.db.TxType
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 // Pure Kotlin: what the AI capture check sends and how its answer is read. Unit-tested on the JVM.
 

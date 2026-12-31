@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ai
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hiroshi.bonchosu.data.db.TxType
 import org.junit.Assert.assertEquals
@@ -7,8 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 class AiTest {
 

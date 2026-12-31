@@ -2,6 +2,11 @@
 
 package com.hiroshi.bonchosu.ui.components
 
+import com.hiroshi.bonchosu.core.Periods
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toJavaLocalDate
+import com.hiroshi.bonchosu.core.dates.*
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -98,10 +103,8 @@ import com.hiroshi.bonchosu.data.db.TxType
 import com.hiroshi.bonchosu.ui.categoryLabel
 import com.hiroshi.bonchosu.ui.theme.Brand
 import com.hiroshi.bonchosu.ui.theme.CategoryPalette
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneOffset
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -116,11 +119,11 @@ fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ge
 
 @Composable
 fun formatDate(date: LocalDate): String =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()).format(date)
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()).format(date.toJavaLocalDate())
 
 @Composable
 fun formatMonth(date: LocalDate): String =
-    DateTimeFormatter.ofPattern("MMMM yyyy", currentLocale()).format(date)
+    DateTimeFormatter.ofPattern("MMMM yyyy", currentLocale()).format(date.toJavaLocalDate())
 
 // ---------- Layout ----------
 
@@ -504,12 +507,12 @@ fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, mod
 @Composable
 fun DatePickerPopup(date: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     // The picker works in UTC midnight millis.
-    val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val state = rememberDatePickerState(initialSelectedDateMillis = Periods.startOfDay(date, TimeZone.UTC))
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                state.selectedDateMillis?.let { onPick(Periods.toDate(it, TimeZone.UTC)) }
                 onDismiss()
             }) { Text(stringResource(R.string.ok)) }
         },
@@ -540,7 +543,7 @@ fun TimeField(label: String, time: LocalTime, onChange: (LocalTime) -> Unit, mod
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedTextField(
-            value = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale()).format(time),
+            value = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale()).format(time.toJavaLocalTime()),
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },

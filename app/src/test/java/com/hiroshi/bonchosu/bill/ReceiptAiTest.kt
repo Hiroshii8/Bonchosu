@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.bill
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hiroshi.bonchosu.ai.AiEffort
 import com.hiroshi.bonchosu.ai.AiImage
@@ -10,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 class ReceiptAiTest {
 

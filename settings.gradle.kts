@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Bonchosu"
 include(":app")
+include(":shared")

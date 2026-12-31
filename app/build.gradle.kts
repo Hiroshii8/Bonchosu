@@ -57,6 +57,7 @@ ksp {
 android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 
 dependencies {
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)

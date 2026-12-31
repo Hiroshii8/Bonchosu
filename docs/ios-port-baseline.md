@@ -54,3 +54,19 @@ Kotlin 2.2.10 → 2.4.21 and KSP 2.3.6 → 2.3.16. `kotlinOptions { jvmTarget }`
 | `assembleRelease` | passes, unsigned APK 48,798,974 bytes |
 
 The minified release build has not been run on a device (it is unsigned). The build still warns that the `org.jetbrains.kotlin.android` plugin is deprecated.
+
+## Phase 1: shared module and pure logic
+
+- `shared/` added (`com.android.kotlin.multiplatform.library`, iOS arm64 and simulator arm64).
+- Pure logic moved there with kotlinx-datetime 0.8.0. `core/dates/Dates.kt` holds the `java.time`-style helpers.
+- Stayed in `app/` for later phases: `MoneyFlow` (needs a Room row), `ReceiptAi` (Jackson), `Insights`, the zip/XML half of `Xlsx`.
+- `iosApp/` (XcodeGen) and `.github/workflows/ios.yml` added. Neither has run yet: that needs a push and a macOS runner.
+
+| Check | Result |
+|---|---|
+| Unit tests | 160 passed: 119 in `shared` (run on the JVM), 41 in `app` |
+| iOS compile (main and test sources) | passes, from Windows |
+| Shared tests on an iOS simulator | not run |
+| `connectedDebugAndroidTest` | 4 passed |
+| Debug app launch on emulator | starts, no crash |
+| `assembleRelease` | passes, unsigned APK 48,831,742 bytes |

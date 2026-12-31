@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import com.hiroshi.bonchosu.core.dates.*
 import java.math.BigDecimal
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -7,8 +8,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.time.LocalDate
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -19,29 +20,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 // A .xlsx file is a zip of XML parts. This writes the small subset we need (text, numbers, dates, bold headers,
 // column widths, a frozen header row and dropdown lists) and reads cell values back from files saved by
 // Excel, Google Sheets, LibreOffice or WPS. Apache POI would do the same at 10+ MB, and is awkward on Android.
-
-/** One cell. */
-sealed interface Cell {
-    data class Text(val value: String, val bold: Boolean = false) : Cell
-    /** Minor units: 1250000 shows as 1,250,000, or as 12,500.00 with [exponent] 2. */
-    data class Money(val value: Long, val bold: Boolean = false, val exponent: Int = 0) : Cell
-    /** A plain number; [percent] shows 0.25 as 25%. */
-    data class Number(val value: Double, val percent: Boolean = false, val bold: Boolean = false) : Cell
-    data class Date(val value: LocalDate) : Cell
-    data object Empty : Cell
-}
-
-/** A dropdown on a column: [range] like "B2:B1000", [source] like "Lists!\$A\$2:\$A\$4". */
-data class Dropdown(val range: String, val source: String)
-
-data class Sheet(
-    val name: String,
-    val rows: List<List<Cell>>,
-    /** Width in characters, per column from A. */
-    val widths: List<Int> = emptyList(),
-    val freezeHeader: Boolean = false,
-    val dropdowns: List<Dropdown> = emptyList(),
-)
 
 object XlsxWriter {
 
@@ -158,21 +136,13 @@ object XlsxWriter {
     private fun sheetName(s: String) = s.replace(Regex("""[:\\/?*\[\]]"""), " ").take(31)
 }
 
-/** A cell value read back from a file. Numbers stay numbers; [date] is set when the cell is formatted as a date. */
-data class ReadCell(val text: String, val number: Double? = null, val date: LocalDateTime? = null)
 
-class XlsxFormatException(message: String) : Exception(message)
 
 object Xlsx {
-    private val EPOCH = LocalDate.of(1899, 12, 30) // Excel's day 0 (1900 date system, including its leap-year bug)
 
-    fun serial(d: LocalDate): Long = ChronoUnit.DAYS.between(EPOCH, d)
+    fun serial(d: LocalDate): Long = ExcelSerial.serial(d)
 
-    fun fromSerial(v: Double): LocalDateTime {
-        val days = kotlin.math.floor(v).toLong()
-        val seconds = Math.round((v - days) * 86_400)
-        return EPOCH.atStartOfDay().plusDays(days).plusSeconds(seconds)
-    }
+    fun fromSerial(v: Double): LocalDateTime = ExcelSerial.fromSerial(v)
 
     /** 0 → A, 25 → Z, 26 → AA. */
     fun columnName(col: Int): String {

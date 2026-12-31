@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.budget
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.core.Currency
 import android.Manifest
 import android.app.NotificationChannel
@@ -22,7 +23,7 @@ import com.hiroshi.bonchosu.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /**
  * Posts "budget 75% used" style notifications. Runs after every change to spending (while the app process is

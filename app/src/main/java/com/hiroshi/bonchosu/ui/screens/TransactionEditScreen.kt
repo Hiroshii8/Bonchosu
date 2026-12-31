@@ -2,6 +2,9 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toJavaLocalDate
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.startingWallet
 import com.hiroshi.bonchosu.data.walletChoices
 import com.hiroshi.bonchosu.data.money
@@ -145,9 +148,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 data class TxForm(
     val loaded: Boolean = false,
@@ -179,7 +182,7 @@ class TransactionEditViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val tx = if (id > 0) c.transactions.get(id) else null
             _form.value = if (tx != null) {
-                val at = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(tx.occurredAt), Periods.zone())
+                val at = Periods.toDateTime(tx.occurredAt)
                 TxForm(
                     loaded = true, id = tx.id, type = tx.type, digits = tx.amount.toString(),
                     walletId = tx.walletId, toWalletId = tx.toWalletId, categoryId = tx.categoryId,
@@ -220,7 +223,7 @@ class TransactionEditViewModel(private val c: AppContainer) : ViewModel() {
                 return@launch
             }
             val zone = Periods.zone()
-            val occurredAt = LocalDateTime.of(f.date, f.time).atZone(zone).toInstant().toEpochMilli()
+            val occurredAt = Periods.toMs(LocalDateTime(f.date, f.time), zone)
             val base = f.original ?: TransactionEntity(type = f.type, amount = amount, walletId = f.walletId!!, occurredAt = occurredAt)
             var tx = base.copy(
                 type = f.type,
@@ -357,7 +360,7 @@ fun TransactionEditScreen(nav: NavController, id: Long, initialType: String) {
                 }
                 DetailDivider()
                 DetailRow(Icons.Outlined.Schedule, stringResource(R.string.time), onClick = { pickTime = true }) {
-                    DetailValue(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale()).format(f.time))
+                    DetailValue(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale()).format(f.time.toJavaLocalTime()))
                 }
                 if (f.type != TxType.TRANSFER) {
                     DetailDivider()
@@ -575,7 +578,7 @@ private fun RepeatRow(repeat: Frequency?, onPick: (Frequency?) -> Unit) {
 @Composable
 private fun dateLabel(date: LocalDate): String {
     val today = LocalDate.now()
-    val short = DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", currentLocale()).format(date)
+    val short = DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", currentLocale()).format(date.toJavaLocalDate())
     return when (date) {
         today -> stringResource(R.string.day_today) + ", " + short
         today.minusDays(1) -> stringResource(R.string.day_yesterday) + ", " + short

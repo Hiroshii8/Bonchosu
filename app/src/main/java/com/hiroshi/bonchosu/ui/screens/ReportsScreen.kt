@@ -2,6 +2,8 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import kotlinx.datetime.number
+import com.hiroshi.bonchosu.core.dates.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,8 +72,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import java.time.format.TextStyle
 
 data class ReportQuery(val kind: PeriodKind = PeriodKind.MONTH, val offset: Int = 0, val breakdown: TxType = TxType.EXPENSE)
@@ -242,7 +244,7 @@ private fun MonthBars(months: List<MonthTotal>, currency: Currency) {
         val ym = now.minusMonths(back.toLong())
         val key = ym.toString() // "2026-10", same as SQLite's strftime('%Y-%m')
         val m = months.firstOrNull { it.month == key }
-        Triple(ym.month.getDisplayName(TextStyle.SHORT, locale), m?.income ?: 0L, m?.expense ?: 0L)
+        Triple(java.time.Month.of(ym.month.number).getDisplayName(TextStyle.SHORT, locale), m?.income ?: 0L, m?.expense ?: 0L)
     }
     val max = data.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1)
     // Paler than the expense bar in light mode, darker in dark mode, so the pair stays easy to tell apart.

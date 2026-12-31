@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.core.Currency
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -81,7 +82,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.YearMonth
+import kotlinx.datetime.YearMonth
 
 /** The message to show for how an AI run ended. */
 fun aiOutcomeText(o: AiOutcome): Int = when (o) {

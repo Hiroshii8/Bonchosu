@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.excel
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.money
 import android.content.Context
 import android.net.Uri
@@ -20,9 +21,8 @@ import com.hiroshi.bonchosu.ui.categoryLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /** What a picked file holds, before anything is saved. */
 data class ImportPreview(
@@ -33,7 +33,7 @@ data class ImportPreview(
     val ready get() = rows.filter { it.draft != null && it.line !in duplicates }
     val problems get() = rows.filter { it.draft == null }
     /** Categories the sheet names that don't exist yet, with their side. */
-    val newCategories get() = ready.mapNotNull { r -> r.draft!!.newCategory?.let { it to r.draft.type } }
+    val newCategories get() = ready.mapNotNull { r -> val d = r.draft!!; d.newCategory?.let { it to d.type } }
         .distinctBy { it.first.lowercase() to it.second }
 }
 
@@ -59,7 +59,7 @@ class ExcelService(
         val rows = db.transactionDao().observeConfirmed(range.startMs, range.endMs, null, "").first()
             .filter { it.currency == base.code }.map { r ->
             ExportTx(
-                occurredAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(r.occurredAt), Periods.zone()),
+                occurredAt = Periods.toDateTime(r.occurredAt),
                 type = r.type,
                 amount = r.amount,
                 category = if (r.categoryId == null) null else categoryLabel(context, r.categoryName, r.categoryKey),
@@ -111,7 +111,7 @@ class ExcelService(
                     walletId = d.walletId,
                     toWalletId = d.toWalletId,
                     categoryId = d.categoryId ?: d.newCategory?.let { created[it.lowercase() to d.type] },
-                    occurredAt = d.occurredAt.atZone(Periods.zone()).toInstant().toEpochMilli(),
+                    occurredAt = Periods.toMs(d.occurredAt),
                     note = d.note,
                     merchant = d.merchant?.let(MerchantKey::pretty),
                     source = TxSource.IMPORT,

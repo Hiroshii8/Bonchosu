@@ -1,5 +1,8 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toJavaLocalDate
+import com.hiroshi.bonchosu.core.dates.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,8 +42,7 @@ import com.hiroshi.bonchosu.ui.components.RoundIconButton
 import com.hiroshi.bonchosu.ui.components.TransactionGroup
 import com.hiroshi.bonchosu.ui.components.currentLocale
 import com.hiroshi.bonchosu.ui.theme.CardRadius
-import java.time.Instant
-import java.time.LocalTime
+import kotlinx.datetime.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.compose.foundation.layout.Arrangement
@@ -131,8 +133,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 data class HomeState(
     val month: YearMonth = YearMonth.now(),
@@ -479,9 +481,9 @@ fun whenLabel(ms: Long): String {
     val today = LocalDate.now()
     return when (date) {
         today -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale())
-            .format(Instant.ofEpochMilli(ms).atZone(Periods.zone()).toLocalTime())
+            .format(Periods.toDateTime(ms).time.toJavaLocalTime())
         today.minusDays(1) -> stringResource(R.string.day_yesterday)
-        else -> DateTimeFormatter.ofPattern("d MMM", currentLocale()).format(date)
+        else -> DateTimeFormatter.ofPattern("d MMM", currentLocale()).format(date.toJavaLocalDate())
     }
 }
 

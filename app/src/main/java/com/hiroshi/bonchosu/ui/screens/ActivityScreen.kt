@@ -2,6 +2,8 @@
 
 package com.hiroshi.bonchosu.ui.screens
 
+import kotlinx.datetime.toJavaLocalDate
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.core.flowsByCurrency
 import com.hiroshi.bonchosu.core.MoneyFlow
 import androidx.compose.foundation.BorderStroke
@@ -83,7 +85,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** The History chips. */
@@ -262,7 +264,7 @@ private fun kindLabel(k: HistoryKind) = stringResource(
 /** "Today · Sun 8 Nov", "Yesterday · Sat 7 Nov", "Fri 6 Nov". */
 @Composable
 private fun dayLabel(date: LocalDate): String {
-    val short = DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", currentLocale()).format(date)
+    val short = DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", currentLocale()).format(date.toJavaLocalDate())
     return when (date) {
         LocalDate.now() -> stringResource(R.string.day_today) + " · " + short
         LocalDate.now().minusDays(1) -> stringResource(R.string.day_yesterday) + " · " + short

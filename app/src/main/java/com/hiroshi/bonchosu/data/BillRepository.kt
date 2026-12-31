@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.data
 
+import com.hiroshi.bonchosu.core.dates.*
 import androidx.room.withTransaction
 import com.hiroshi.bonchosu.core.BillSplit
 import com.hiroshi.bonchosu.core.Periods
@@ -11,7 +12,7 @@ import com.hiroshi.bonchosu.data.db.BillItemShareEntity
 import com.hiroshi.bonchosu.data.db.BillPersonEntity
 import com.hiroshi.bonchosu.data.db.TransactionEntity
 import com.hiroshi.bonchosu.data.db.TxType
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /** A finished draft. People are referred to by [NewPerson.key] until they have database ids. */
 data class NewBill(

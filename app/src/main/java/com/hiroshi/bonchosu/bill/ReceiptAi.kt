@@ -1,8 +1,9 @@
 package com.hiroshi.bonchosu.bill
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 // Pure Kotlin: reading a receipt with the AI assistant (photo + the phone's OCR text) for split bills.
 // Unit-tested on the JVM. The phone's own ReceiptParser stays the fallback, and the printed total decides

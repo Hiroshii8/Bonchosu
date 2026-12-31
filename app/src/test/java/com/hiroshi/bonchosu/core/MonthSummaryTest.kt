@@ -1,13 +1,14 @@
 package com.hiroshi.bonchosu.core
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.settings.HomeLayout
 import com.hiroshi.bonchosu.data.settings.HomeSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 class MonthSummaryTest {
     private val today = LocalDate.of(2026, 11, 10)
