@@ -5,6 +5,9 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.hiroshi.bonchosu.data.db.AppDatabase
+import com.hiroshi.bonchosu.data.db.withTransaction
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
 import com.hiroshi.bonchosu.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -31,10 +34,10 @@ class BackupManager(
     private val dbFile get() = context.getDatabasePath(DB_NAME)
 
     suspend fun backup(target: Uri) = withContext(Dispatchers.IO) {
-        val sqlite = db.openHelper.writableDatabase
+
         // Fold the write-ahead log into the main file first, so the copy is (nearly) self-contained.
-        sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-        val manifest = BackupManifest(BackupManifest.FORMAT, sqlite.version, System.currentTimeMillis())
+        db.useWriterConnection { connection -> connection.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step() } }
+        val manifest = BackupManifest(BackupManifest.FORMAT, databaseVersion(), System.currentTimeMillis())
         // Stored before exporting, so a restored copy still knows when it was backed up.
         settings.setLastBackupAt(manifest.createdAt)
         val settingsText = SettingsCodec.encode(settings.exportAll())
@@ -44,14 +47,15 @@ class BackupManager(
             zip.putEntry(MANIFEST, manifest.encode().toByteArray())
             zip.putEntry(SETTINGS, settingsText.toByteArray())
             // Holding a write transaction blocks other writers while the db and its log are copied as a pair.
-            sqlite.beginTransaction()
-            try {
+            db.withTransaction {
                 zip.putEntry(DB_NAME, dbFile)
                 File(dbFile.path + "-wal").takeIf { it.exists() && it.length() > 0 }?.let { zip.putEntry("$DB_NAME-wal", it) }
-            } finally {
-                sqlite.endTransaction()
             }
         }
+    }
+
+    private suspend fun databaseVersion(): Int = db.useReaderConnection { connection ->
+        connection.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0).toInt() }
     }
 
     /** Checks the file and stages it for [applyPendingRestore]. Nothing changes until the app restarts. */
@@ -69,7 +73,7 @@ class BackupManager(
                     }
                 }
             }
-            val appVersion = db.openHelper.readableDatabase.version
+            val appVersion = databaseVersion()
             BackupRules.check(manifest, appVersion)?.let { throw RestoreException(it) }
             val staged = File(staging, DB_NAME)
             if (!staged.exists()) throw RestoreException(RestoreProblem.NOT_A_BACKUP)

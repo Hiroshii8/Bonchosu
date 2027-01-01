@@ -52,3 +52,6 @@ fun YearMonth.isBefore(other: YearMonth): Boolean = this < other
 fun YearMonth.Companion.of(year: Int, month: Int): YearMonth = YearMonth(year, month)
 fun LocalDateTime.Companion.of(year: Int, month: Int, day: Int, hour: Int, minute: Int): LocalDateTime =
     LocalDateTime(year, month, day, hour, minute)
+
+/** Epoch millis now. */
+fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()

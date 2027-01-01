@@ -4,7 +4,10 @@ import android.content.Context
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.hiroshi.bonchosu.ai.AiCheck
+import android.util.Log
 import com.hiroshi.bonchosu.ai.AiKeyStore
+import com.hiroshi.bonchosu.ai.AiLog
+import com.hiroshi.bonchosu.ai.aiHttpClient
 import com.hiroshi.bonchosu.ai.AiClient
 import com.hiroshi.bonchosu.ai.AiRouter
 import com.hiroshi.bonchosu.ai.ClaudeClient
@@ -24,6 +27,8 @@ import com.hiroshi.bonchosu.data.RecurringRepository
 import com.hiroshi.bonchosu.data.TransactionRepository
 import com.hiroshi.bonchosu.data.WalletRepository
 import com.hiroshi.bonchosu.data.db.AppDatabase
+import com.hiroshi.bonchosu.data.db.openAppDatabase
+import com.hiroshi.bonchosu.data.settings.settingsStore
 import com.hiroshi.bonchosu.excel.ExcelService
 import com.hiroshi.bonchosu.data.settings.SettingsRepository
 import com.hiroshi.bonchosu.statement.OcrReader
@@ -37,8 +42,13 @@ import com.hiroshi.bonchosu.statement.StatementReader
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
 
-    val db: AppDatabase by lazy { AppDatabase.build(appContext) }
-    val settings by lazy { SettingsRepository(appContext) }
+    init {
+        // Why an AI call failed goes to logcat (tag "AI") in debug builds only.
+        if (BuildConfig.DEBUG) AiLog.sink = { message, error -> Log.w("AI", message, error) }
+    }
+
+    val db: AppDatabase by lazy { openAppDatabase(appContext) }
+    val settings by lazy { SettingsRepository(appContext.settingsStore) }
 
     val wallets by lazy { WalletRepository(db) }
     val categories by lazy { CategoryRepository(db) }
@@ -64,7 +74,10 @@ class AppContainer(context: Context) {
     // AI features (off until you turn them on and add an API key)
     val aiKeys by lazy { AiKeyStore(appContext) }
     /** Claude or Gemini, whichever model you picked in Settings → AI assistant. */
-    val ai: AiClient by lazy { AiRouter(ClaudeClient(aiKeys), GeminiClient(aiKeys)) }
+    val ai: AiClient by lazy {
+        val http = aiHttpClient()
+        AiRouter(ClaudeClient(aiKeys, http), GeminiClient(aiKeys, http))
+    }
     val aiCheck by lazy { AiCheck(appContext, db, settings, transactions, ai) }
     val insights by lazy { InsightsService(appContext, db, settings, budgets, ai) }
     val receipts by lazy { ReceiptReader(appContext, settings, ocr, ai, aiKeys) }

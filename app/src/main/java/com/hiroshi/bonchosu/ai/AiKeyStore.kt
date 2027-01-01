@@ -16,12 +16,12 @@ import javax.crypto.spec.GCMParameterSpec
  * Kept in its own preferences file, not in the settings DataStore, so they are never written into a backup file
  * (and app backups are off anyway). Never logged.
  */
-class AiKeyStore(context: Context) {
+class AiKeyStore(context: Context) : ApiKeys {
     private val prefs = context.applicationContext.getSharedPreferences("ai_secure", Context.MODE_PRIVATE)
 
     fun hasKey(p: AiProvider): Boolean = prefs.contains(pref(p))
 
-    fun get(p: AiProvider): String? {
+    override fun get(p: AiProvider): String? {
         val stored = prefs.getString(pref(p), null) ?: return null
         return runCatching {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)

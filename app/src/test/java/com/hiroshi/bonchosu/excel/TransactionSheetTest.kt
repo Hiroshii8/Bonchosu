@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -24,7 +23,7 @@ class TransactionSheetTest {
     )
     private val today = LocalDate.of(2026, 12, 29)
 
-    private fun roundTrip(sheets: List<Sheet>) = XlsxReader.read(ByteArrayInputStream(XlsxWriter.toBytes(sheets)))
+    private fun roundTrip(sheets: List<Sheet>) = XlsxReader.read(XlsxWriter.toBytes(sheets))
 
     @Test
     fun `the template reads back with its headers, lists and dropdown sources`() {
@@ -105,7 +104,7 @@ class TransactionSheetTest {
                 put("xl/worksheets/data.xml", """<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1" t="s"><x:v>1</x:v></x:c><x:c r="C1" t="s"><x:v>3</x:v></x:c></x:row><x:row r="3"><x:c r="A3" s="1"><x:v>46385</x:v></x:c><x:c r="B3"><x:v>15000</x:v></x:c><x:c r="C3" t="s"><x:v>2</x:v></x:c></x:row></x:sheetData></x:worksheet>""")
             }
         }.toByteArray()
-        val rows = TransactionSheet.parse(XlsxReader.read(ByteArrayInputStream(bytes)), wallets, categories)
+        val rows = TransactionSheet.parse(XlsxReader.read(bytes), wallets, categories)
         assertEquals(1, rows.size)
         assertEquals(3, rows[0].line)
         val d = rows[0].draft!!

@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
 }
 
 android {
@@ -49,9 +48,6 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
 
 // MigrationTest reads the exported schemas.
 android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
@@ -74,15 +70,11 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
-    implementation(libs.anthropic.java)
-    implementation(libs.okhttp) // Gemini REST calls (the Anthropic SDK uses the same version)
     implementation(libs.pdfbox.android)
     implementation(libs.mlkit.text.recognition)
 

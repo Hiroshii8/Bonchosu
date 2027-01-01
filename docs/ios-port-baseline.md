@@ -70,3 +70,47 @@ The minified release build has not been run on a device (it is unsigned). The bu
 | `connectedDebugAndroidTest` | 4 passed |
 | Debug app launch on emulator | starts, no crash |
 | `assembleRelease` | passes, unsigned APK 48,831,742 bytes |
+
+Phase 1 CI on `2b2091c` passed: shared tests on an iOS simulator and the iOS app build.
+
+## Phase 2: data layer
+
+- Entities, DAOs, `AppDatabase`, repositories, `StatementImporter`, `MoneyFlow` and `SettingsRepository` are in `shared/`.
+- Room runs on the bundled SQLite driver (`sqlite-bundled` 2.5.1). `withTransaction` is our own wrapper around the writer connection; don't collect a `Flow` inside it.
+- The database file, settings file, keys and `app/schemas/` are unchanged. `BackupManager` stays in `app/`.
+
+| Check | Result |
+|---|---|
+| Unit tests | 160 passed (119 `shared`, 41 `app`) |
+| Instrumented tests | 9 passed: 4 migrations, seeding, rollback, month totals by time zone, restoring the phase 0 backup, backup then restore |
+| Upgrade from the phase 1 build with data | same balance, review item and budget on Home |
+| Minified release build, debug-signed | launches and seeds a new database |
+| iOS compile (main and tests) | passes, from Windows |
+| iOS tests and app build in CI | not run for phase 2 yet |
+| Unsigned release APK | 48,831,742 → 56,374,855 bytes (bundled SQLite) |
+
+Migration tests start at versions 1, 2, 3 and 6. Versions 4, 5 and 7 have no separate test; version 7 is covered by the restore and upgrade checks.
+
+## Phase 3: network, AI and Excel
+
+| Check | Result |
+|---|---|
+| Compile for Android and iOS (klib) | pass |
+| Unit tests | 172 (shared 143, app 29), 0 failures |
+| Device tests (`connectedDebugAndroidTest`) | 11/11, including two temporary smoke tests |
+| Excel output, old code vs new | XML parts and parsed cells identical |
+| Excel export, then import of that file, in the app | 2 exported, 2 skipped as already recorded |
+| Upgrade over the phase 1 debug build | data intact |
+| Release build (R8), debug-signed | launches |
+| Unsigned release APK | 55,409,121 bytes (phase 2: 56,374,855) |
+| Claude and Gemini with a made-up key (from the PC) | both reported as a bad key |
+
+Changes:
+- The Anthropic Java SDK and direct OkHttp use are gone. `ClaudeClient` and `GeminiClient` are shared code on Ktor (OkHttp engine on Android, Darwin on iOS). Ktor is held at 3.5.1: 3.6.3 needs `compileSdk` 37.
+- The Excel reader and writer are shared, with their own zip container, platform zlib and xmlutil for parsing.
+- `Insights` month names are a plain list, so no `expect/actual` was needed.
+- `CaptureLog` stays in the app, so it still uses `org.json`. `AiCheck`, `InsightsService`, `ReceiptReader` and `ExcelService` stay too: they need `Context` and string resources (phase 4).
+
+Not done: AI features with a real key (insights, capture check, receipt scan), opening an exported file in Excel itself, and iOS tests (they need CI).
+
+Note: on the development PC, Avast's HTTPS scanning makes the emulator report "secure connection failed" for AI calls.

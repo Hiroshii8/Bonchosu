@@ -214,7 +214,7 @@ fun ReviewScreen(nav: NavController) {
                         note = notes[row.id],
                         // Offered only for a named merchant with a category that isn't auto-confirmed yet.
                         autoTick = if (autoKnownOn && row.type != TxType.TRANSFER && row.categoryId != null &&
-                            row.merchant != null && MerchantKey.of(row.merchant) !in autoMerchants
+                            row.merchant?.let { MerchantKey.of(it) !in autoMerchants } == true
                         ) ticks[row.id] ?: false else null,
                         onAutoTick = { vm.setAutoTick(row.id, it) },
                         categories = categories.filter {

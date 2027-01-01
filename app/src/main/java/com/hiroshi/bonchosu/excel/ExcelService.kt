@@ -4,7 +4,7 @@ import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.money
 import android.content.Context
 import android.net.Uri
-import androidx.room.withTransaction
+import com.hiroshi.bonchosu.data.db.withTransaction
 import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.capture.MerchantKey
 import com.hiroshi.bonchosu.core.DateRange
@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /** What a picked file holds, before anything is saved. */
 data class ImportPreview(
@@ -47,7 +49,7 @@ class ExcelService(
 
     suspend fun writeTemplate(target: Uri) = withContext(Dispatchers.IO) {
         val sheets = TransactionSheet.template(labels(), wallets(), categories(), LocalDate.now())
-        resolver.openOutputStream(target, "wt")?.use { XlsxWriter.write(sheets, it) } ?: error("can't write file")
+        resolver.openOutputStream(target, "wt")?.use { it.write(XlsxWriter.toBytes(sheets)) } ?: error("can't write file")
     }
 
     /** Every confirmed entry in [range], plus the summary sheet. Returns how many entries were written. */
@@ -71,13 +73,14 @@ class ExcelService(
             )
         }
         val sheets = TransactionSheet.export(rows, labels(), Periods.toDate(range.startMs), Periods.toDate(range.endMs), LocalDate.now(), base)
-        resolver.openOutputStream(target, "wt")?.use { XlsxWriter.write(sheets, it) } ?: error("can't write file")
+        resolver.openOutputStream(target, "wt")?.use { it.write(XlsxWriter.toBytes(sheets)) } ?: error("can't write file")
         rows.size
     }
 
     /** Reads a filled-in sheet. Throws [XlsxFormatException] or [NoTransactionsSheetException] for files it can't use. */
     suspend fun preview(source: Uri): ImportPreview = withContext(Dispatchers.IO) {
-        val book = resolver.openInputStream(source)?.use(XlsxReader::read) ?: throw XlsxFormatException("can't open file")
+        val file = resolver.openInputStream(source)?.use { it.readAtMost(MAX_FILE_BYTES) } ?: throw XlsxFormatException("can't open file")
+        val book = XlsxReader.read(file)
         val rows = TransactionSheet.parse(book, wallets(), categories(), labels())
         ImportPreview(rows, duplicates(rows))
     }
@@ -89,10 +92,11 @@ class ExcelService(
      */
     suspend fun import(preview: ImportPreview, createCategories: Boolean): Int = withContext(Dispatchers.IO) {
         val ready = preview.ready.map { it.draft!! }
+        // Read before the transaction: a Flow must not be collected while holding the writer connection.
+        val used = db.categoryDao().observeAll().first().size
         db.withTransaction {
             val created = HashMap<Pair<String, TxType>, Long>()
             if (createCategories) {
-                val used = db.categoryDao().observeAll().first().size
                 preview.newCategories.forEachIndexed { i, (name, type) ->
                     val id = db.categoryDao().insert(
                         CategoryEntity(
@@ -140,6 +144,17 @@ class ExcelService(
         }.map { it.line }.toSet()
     }
 
+    private fun InputStream.readAtMost(limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(16 * 1024)
+        while (true) {
+            val n = read(chunk)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > limit) throw XlsxFormatException("file too large")
+            out.write(chunk, 0, n)
+        }
+    }
+
     private suspend fun wallets() = db.walletDao().observeActive().first().map { SheetWallet(it.id, it.name, it.money) }
 
     private suspend fun categories() = db.categoryDao().observeAll().first().filter { !it.archived }.map {
@@ -178,5 +193,7 @@ class ExcelService(
     private companion object {
         /** Number of entries in ui/theme Palette's category colours. */
         const val PALETTE_SIZE = 12
+        /** A sheet of the most rows we read is a few MB; this only stops a huge wrong file filling memory. */
+        const val MAX_FILE_BYTES = 30 * 1024 * 1024
     }
 }
