@@ -13,10 +13,19 @@ targets:
       path: iosApp/Info.plist
       properties:
         CFBundleDisplayName: Bonchosu
+        # Keep in step with versionName and versionCode in app/build.gradle.kts.
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "3"
+        CFBundleLocalizations: [en, id]
         UILaunchScreen: {}
+        # Compose Multiplatform refuses to start without this.
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hiroshi.bonchosu
+        PRODUCT_NAME: Bonchosu
+        TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"

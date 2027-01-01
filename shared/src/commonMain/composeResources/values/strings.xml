@@ -517,4 +517,5 @@
         <item quantity="other">%1$d receipts read with AI</item>
     </plurals>
     <string name="receipts_ai_fallback">Some photos were read on the phone only. %1$s</string>
+    <string name="not_on_ios">Not on iOS yet</string>
 </resources>

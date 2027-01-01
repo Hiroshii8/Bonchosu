@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.platform.LocalPlatform
 import com.hiroshi.bonchosu.ui.components.formatDayMonth
 import com.hiroshi.bonchosu.ui.components.formatTime
 import com.hiroshi.bonchosu.resources.Res
@@ -404,6 +405,7 @@ private fun BudgetCard(s: HomeState, nav: NavController) {
 
 @Composable
 private fun QuickActions(autoCapture: Boolean, nav: NavController) {
+    val hasCapture = LocalPlatform.current.hasNotificationCapture
     // Same height for all three tiles, whichever label wraps the most.
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // "Auto-capture · On": may wrap after the hyphen (never mid-word), with the state in the accent colour.
@@ -415,8 +417,10 @@ private fun QuickActions(autoCapture: Boolean, nav: NavController) {
         }
         QuickAction(Icons.Outlined.Edit, AnnotatedString(stringResource(Res.string.quick_add)), Modifier.weight(1f)) { nav.navigate(Routes.tx()) }
         QuickAction(Icons.Outlined.DocumentScanner, AnnotatedString(stringResource(Res.string.quick_scan)), Modifier.weight(1f)) { nav.navigate(Routes.RECEIPT_SCAN) }
-        QuickAction(Icons.Outlined.Bolt, auto, Modifier.weight(1f)) {
-            nav.navigate(if (autoCapture) Routes.CAPTURE_CHECK else Routes.CAPTURE_SETUP)
+        if (hasCapture) {
+            QuickAction(Icons.Outlined.Bolt, auto, Modifier.weight(1f)) {
+                nav.navigate(if (autoCapture) Routes.CAPTURE_CHECK else Routes.CAPTURE_SETUP)
+            }
         }
     }
 }

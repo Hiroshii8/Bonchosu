@@ -505,4 +505,5 @@
         <item quantity="other">%1$d struk dibaca dengan AI</item>
     </plurals>
     <string name="receipts_ai_fallback">Sebagian foto hanya dibaca di HP. %1$s</string>
+    <string name="not_on_ios">Belum ada di iOS</string>
 </resources>

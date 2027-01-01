@@ -223,19 +223,21 @@ fun SettingsScreen(nav: NavController) {
             item { Header(stringResource(Res.string.automation)) }
             item {
                 Group {
-                    val apps = s.captureApps.orEmpty().size
-                    val needsAttention = s.autoCaptureEnabled && (!granted || apps == 0)
-                    NavRow(
-                        stringResource(Res.string.capture_title),
-                        value = when {
-                            !s.autoCaptureEnabled -> stringResource(Res.string.state_off)
-                            !granted -> stringResource(Res.string.state_needs_access)
-                            apps == 0 -> stringResource(Res.string.capture_apps_choose)
-                            else -> pluralStringResource(Res.plurals.state_on_apps, apps, apps)
-                        },
-                        valueColor = if (needsAttention) MaterialTheme.colorScheme.error else Brand.Muted,
-                    ) { nav.navigate(Routes.AUTO_CAPTURE) }
-                    Line()
+                    if (platform.hasNotificationCapture) {
+                        val apps = s.captureApps.orEmpty().size
+                        val needsAttention = s.autoCaptureEnabled && (!granted || apps == 0)
+                        NavRow(
+                            stringResource(Res.string.capture_title),
+                            value = when {
+                                !s.autoCaptureEnabled -> stringResource(Res.string.state_off)
+                                !granted -> stringResource(Res.string.state_needs_access)
+                                apps == 0 -> stringResource(Res.string.capture_apps_choose)
+                                else -> pluralStringResource(Res.plurals.state_on_apps, apps, apps)
+                            },
+                            valueColor = if (needsAttention) MaterialTheme.colorScheme.error else Brand.Muted,
+                        ) { nav.navigate(Routes.AUTO_CAPTURE) }
+                        Line()
+                    }
                     NavRow(
                         stringResource(Res.string.ai_title),
                         value = stringResource(if (s.aiEnabled) Res.string.state_on else Res.string.state_off),

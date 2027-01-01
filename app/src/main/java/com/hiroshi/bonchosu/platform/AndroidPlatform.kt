@@ -31,6 +31,7 @@ fun rememberAndroidPlatform(): Platform {
         val toasts = AndroidToasts(context)
         Platform(
             appVersion = BuildConfig.VERSION_NAME,
+            hasNotificationCapture = true,
             pickers = AndroidPickers(),
             sharing = AndroidSharing(context),
             clipboard = clipboard,

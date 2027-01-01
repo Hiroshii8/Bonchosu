@@ -74,6 +74,8 @@ interface Notifications {
 
 class Platform(
     val appVersion: String,
+    /** Whether payments can be read from notifications: Android only. */
+    val hasNotificationCapture: Boolean,
     val pickers: Pickers,
     val sharing: Sharing,
     val clipboard: Clipboard,
