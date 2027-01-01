@@ -3,6 +3,7 @@ package com.hiroshi.bonchosu.data.db
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import com.hiroshi.bonchosu.platform.FileRef
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,7 +91,7 @@ class AppDatabaseTest {
         val zip = File(root, "backup.zip")
         instrumentation.context.assets.open("backup-v7.zip").use { input -> zip.outputStream().use { input.copyTo(it) } }
         var db = openDb()
-        BackupManager(context, db, settings).stageRestore(Uri.fromFile(zip))
+        BackupManager(context, db, settings).stageRestore(FileRef(Uri.fromFile(zip).toString()))
         db.close()
 
         assertTrue(BackupManager.applyPendingRestore(context, settings))
@@ -106,9 +107,9 @@ class AppDatabaseTest {
         var db = openDb()
         db.walletDao().insert(WalletEntity(name = "kept", type = WalletType.BANK))
         val zip = File(root, "new.zip")
-        BackupManager(context, db, settings).backup(Uri.fromFile(zip))
+        BackupManager(context, db, settings).backup(FileRef(Uri.fromFile(zip).toString()))
         db.walletDao().insert(WalletEntity(name = "added after the backup", type = WalletType.BANK))
-        BackupManager(context, db, settings).stageRestore(Uri.fromFile(zip))
+        BackupManager(context, db, settings).stageRestore(FileRef(Uri.fromFile(zip).toString()))
         db.close()
 
         assertTrue(BackupManager.applyPendingRestore(context, settings))

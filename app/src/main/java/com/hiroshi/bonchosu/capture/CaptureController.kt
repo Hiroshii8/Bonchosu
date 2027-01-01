@@ -1,6 +1,7 @@
 package com.hiroshi.bonchosu.capture
 
 import android.app.NotificationManager
+import com.hiroshi.bonchosu.CaptureAccess
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
 /** Wires the auto-capture feature flag to the Android side: the listener component and its permission. */
-class CaptureController(private val context: Context) {
+class CaptureController(private val context: Context) : CaptureAccess {
 
     private val component = ComponentName(context, TransactionListenerService::class.java)
 
@@ -18,7 +19,7 @@ class CaptureController(private val context: Context) {
      * Flag off → the listener component is disabled, so Android never starts it and the app
      * disappears from "Notification access". Flag on → enabled and (re)bound if access is granted.
      */
-    fun applyFlag(enabled: Boolean) {
+    override fun applyFlag(enabled: Boolean) {
         context.packageManager.setComponentEnabledSetting(
             component,
             if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -33,7 +34,7 @@ class CaptureController(private val context: Context) {
      * Checks this exact listener, not just the package: access granted to an older build's listener class
      * (before the code moved to com.hiroshi) still lists the package but no longer delivers anything.
      */
-    fun isAccessGranted(): Boolean =
+    override fun isAccessGranted(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             context.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
         } else {

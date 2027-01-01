@@ -13,8 +13,8 @@ android {
         applicationId = "com.hiroshi.bonchosu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Only ship the languages we translate (stops libraries adding others).
         resourceConfigurations += listOf("en", "in")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -65,9 +65,6 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.navigation.compose)
 
     implementation(libs.androidx.room.runtime)
 

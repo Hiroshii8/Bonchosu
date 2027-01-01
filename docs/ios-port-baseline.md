@@ -114,3 +114,42 @@ Changes:
 Not done: AI features with a real key (insights, capture check, receipt scan), opening an exported file in Excel itself, and iOS tests (they need CI).
 
 Note: on the development PC, Avast's HTTPS scanning makes the emulator report "secure connection failed" for AI calls.
+
+## Phase 4: UI (in progress)
+
+Step 1, Compose Multiplatform and strings:
+
+- Compose Multiplatform 1.11.1 (material3 1.9.0). 1.13.0 needs `compileSdk` 37 and a newer Android Gradle plugin. Android's Compose moves from 1.7.6 to 1.11.2, material3 from 1.3.1 to 1.4.0.
+- Strings, plurals and the Excel instructions are in `shared/src/commonMain/composeResources` (`values`, `values-id`). Android `res` keeps only what the manifest needs.
+- Checked: unit tests, debug and release builds, iOS compile. Release APK 55,591,034 bytes.
+- Emulator: before and after screenshots of the five main screens are pixel-identical in English and Indonesian, light and dark. Device tests pass, the Excel template comes out in Indonesian, and a fresh install names the default wallet in the app language.
+- Right after a reinstall, the first launch can ignore a just-changed app language. The old build does the same; the next launch is right.
+- Still to check: other screens by eye, budget alert notifications, CI on iOS.
+
+Step 2, theme and components:
+
+- `Theme.kt`, `Type.kt`, `Components.kt` and `Labels.kt` are in `shared` under the same packages. Screens, navigation and `Motion.kt` stay in `app`.
+- Platform parts have Android and iOS versions: wallpaper colours (none on iOS), date and time formatting, 12/24-hour clock. `appContainer()` stays in `app`.
+- Added `material-icons-extended` 1.7.3 (the last multiplatform release).
+- Checked: unit tests, debug and release builds (release size unchanged), iOS compile. Screenshots of the tabs, Appearance, add transaction and its pickers match the old build in both languages, light and dark, apart from the clock and the date picker's dropdown arrow (black, was grey; likely the material3 upgrade). Wallpaper colours work.
+- Not checked: CI on iOS. The iOS date and time formatting has only been compiled.
+
+Step 3, navigation and lifecycle:
+
+- `navigation-compose` 2.9.2 and the lifecycle Compose libraries 2.10.0 are now the multiplatform artifacts, declared in `shared`.
+- `Routes` and `Motion.kt` moved to `shared`. `AppRoot.kt` and the screens are still in `app`; `AppRoot` reads arguments as an Android `Bundle`, so that changes when it moves.
+- Checked: unit tests, iOS compile, release build, and a walk through tabs, sub-pages, back and add transaction on the release APK.
+- Not checked: CI on iOS.
+
+Step 4, screens:
+
+- All screens are in `shared` except the three about notification capture (`CaptureSetupScreen`, `CaptureCheckScreen`, `CaptureAppsScreen`). `AppRoot.kt` also stays in `app` for now.
+- `AppContainer` is an interface in `shared`; `AndroidAppContainer` builds it. Screens get it from `LocalAppContainer`.
+- `AiCheck`, `InsightsService`, `ReceiptReader` and `ExcelService` moved to `shared`.
+
+Step 5, platform actions:
+
+- `platform/Platform.kt` in `shared`: file and photo pickers, share, clipboard, toast, in-app language, notification permission, app version, back button. Android versions are in `app/.../platform`.
+- `Services.kt` in `shared`: AI keys, statement and photo reading, backup, capture access, budget alerts, and `FileAccess`.
+- Haptics needed no interface: Compose's `LocalHapticFeedback` is already multiplatform.
+- iOS has no implementations of these interfaces yet.

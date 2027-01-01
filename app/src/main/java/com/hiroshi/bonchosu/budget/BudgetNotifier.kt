@@ -1,5 +1,9 @@
 package com.hiroshi.bonchosu.budget
 
+import org.jetbrains.compose.resources.getString
+import com.hiroshi.bonchosu.resources.Res
+import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.resources.*
 import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.core.Currency
 import android.Manifest
@@ -8,13 +12,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.hiroshi.bonchosu.BudgetAlertSender
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.hiroshi.bonchosu.MainActivity
-import com.hiroshi.bonchosu.R
 import com.hiroshi.bonchosu.core.BudgetAlerts
 import com.hiroshi.bonchosu.core.Money
 import com.hiroshi.bonchosu.data.BudgetRepository
@@ -34,15 +38,15 @@ class BudgetNotifier(
     private val settings: SettingsRepository,
     private val budgets: BudgetRepository,
     private val categories: CategoryRepository,
-) {
+) : BudgetAlertSender {
     private val mutex = Mutex()
 
-    fun canNotify(): Boolean =
+    override fun canNotify(): Boolean =
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    suspend fun check() = mutex.withLock {
+    override suspend fun check(): Unit = mutex.withLock {
         if (!settings.current().budgetAlerts) return@withLock
         val progress = budgets.observeProgress(LocalDate.now()).first()
         val result = BudgetAlerts.check(
@@ -60,11 +64,11 @@ class BudgetNotifier(
             val budget = budgetsById[alert.budgetId]
             val category = budget?.categoryId
             val currency = Currency.fromCode(budget?.currency)
-            val name = category?.let { names[it] } ?: context.getString(R.string.all_expenses)
+            val name = category?.let { names[it] } ?: getString(Res.string.all_expenses)
             val p = alert.progress
-            val text = if (p.overBudget) context.getString(R.string.alert_over, Money.format(-p.remaining, currency))
-            else context.getString(R.string.alert_left, Money.format(p.remaining, currency), p.daysLeft)
-            post(alert.budgetId.toInt(), context.getString(R.string.alert_title, name, alert.level), text)
+            val text = if (p.overBudget) getString(Res.string.alert_over, Money.format(-p.remaining, currency))
+            else getString(Res.string.alert_left, Money.format(p.remaining, currency), p.daysLeft)
+            post(alert.budgetId.toInt(), getString(Res.string.alert_title, name, alert.level), text)
         }
     }
 
@@ -86,9 +90,9 @@ class BudgetNotifier(
         NotificationManagerCompat.from(context).notify(TAG, id, notification)
     }
 
-    private fun createChannel() {
+    private suspend fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(CHANNEL, context.getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT)
+        val channel = NotificationChannel(CHANNEL, getString(Res.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 

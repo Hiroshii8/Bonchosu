@@ -1,5 +1,7 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.resources.Res
+import com.hiroshi.bonchosu.resources.*
 import com.hiroshi.bonchosu.data.takesRupiah
 import android.content.Context
 import androidx.compose.foundation.Image
@@ -34,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,8 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.hiroshi.bonchosu.AppContainer
-import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.AndroidAppContainer
 import com.hiroshi.bonchosu.capture.CaptureApp
 import com.hiroshi.bonchosu.capture.InstalledApp
 import com.hiroshi.bonchosu.capture.InstalledApps
@@ -53,7 +54,7 @@ import com.hiroshi.bonchosu.data.db.WalletEntity
 import com.hiroshi.bonchosu.ui.components.DropdownField
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
-import com.hiroshi.bonchosu.ui.components.appContainer
+import com.hiroshi.bonchosu.platform.androidContainer
 import com.hiroshi.bonchosu.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 data class CaptureAppsUi(val loading: Boolean = true, val apps: List<InstalledApp> = emptyList(), val chosen: List<CaptureApp> = emptyList())
 
-class CaptureAppsViewModel(private val c: AppContainer, context: Context) : ViewModel() {
+class CaptureAppsViewModel(private val c: AndroidAppContainer, context: Context) : ViewModel() {
     val ui = MutableStateFlow(CaptureAppsUi())
 
     init {
@@ -101,7 +102,7 @@ class CaptureAppsViewModel(private val c: AppContainer, context: Context) : View
 
 @Composable
 fun CaptureAppsScreen(nav: NavController) {
-    val c = appContainer()
+    val c = androidContainer()
     val context = LocalContext.current
     val vm: CaptureAppsViewModel = viewModel { CaptureAppsViewModel(c, context.applicationContext) }
     val s by vm.ui.collectAsStateWithLifecycle()
@@ -109,7 +110,7 @@ fun CaptureAppsScreen(nav: NavController) {
     val wallets = activeWallets.filter { it.takesRupiah } // notifications are read as rupiah
     var query by rememberSaveable { mutableStateOf("") }
 
-    ScreenScaffold(title = stringResource(R.string.capture_apps_title), onBack = { nav.popBackStack() }) { padding ->
+    ScreenScaffold(title = stringResource(Res.string.capture_apps_title), onBack = { nav.popBackStack() }) { padding ->
         if (s.loading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@ScreenScaffold
@@ -120,12 +121,12 @@ fun CaptureAppsScreen(nav: NavController) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { Text(stringResource(R.string.capture_apps_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(stringResource(Res.string.capture_apps_intro), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, null) },
-                    placeholder = { Text(stringResource(R.string.capture_apps_search)) },
+                    placeholder = { Text(stringResource(Res.string.capture_apps_search)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -144,14 +145,14 @@ private fun AppRow(app: InstalledApp, choice: CaptureApp?, wallets: List<WalletE
             AppIcon(app.packageName)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(app.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                if (app.suggested) Text(stringResource(R.string.capture_apps_suggested), fontSize = 12.sp, color = Brand.Accent)
+                if (app.suggested) Text(stringResource(Res.string.capture_apps_suggested), fontSize = 12.sp, color = Brand.Accent)
             }
             Checkbox(checked = choice != null, onCheckedChange = { onToggle() })
         }
         if (choice != null) {
-            val newWallet = stringResource(R.string.capture_apps_new_wallet, app.label)
+            val newWallet = stringResource(Res.string.capture_apps_new_wallet, app.label)
             DropdownField<WalletEntity?>(
-                label = stringResource(R.string.capture_apps_wallet),
+                label = stringResource(Res.string.capture_apps_wallet),
                 options = listOf(null) + wallets,
                 selected = wallets.firstOrNull { it.id == choice.walletId },
                 optionLabel = { it?.name ?: newWallet },

@@ -1,5 +1,7 @@
 package com.hiroshi.bonchosu
 
+import com.hiroshi.bonchosu.platform.rememberAndroidPlatform
+import com.hiroshi.bonchosu.platform.LocalPlatform
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -8,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.CompositionLocalProvider
+import com.hiroshi.bonchosu.ui.components.LocalAppContainer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,7 +51,9 @@ class MainActivity : AppCompatActivity() {
                     )
                     window.setBackgroundDrawable(ColorDrawable(brand.Bg.toArgb()))
                 }
-                AppRoot()
+                CompositionLocalProvider(LocalAppContainer provides (application as BonchosuApplication).container, LocalPlatform provides rememberAndroidPlatform()) {
+                    AppRoot()
+                }
             }
         }
     }

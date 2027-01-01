@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.hiroshi.bonchosu.Backups
+import com.hiroshi.bonchosu.RestoreException
+import com.hiroshi.bonchosu.platform.FileRef
 import com.hiroshi.bonchosu.data.db.AppDatabase
 import com.hiroshi.bonchosu.data.db.withTransaction
 import androidx.room.useReaderConnection
@@ -17,8 +20,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-class RestoreException(val problem: RestoreProblem) : Exception(problem.name)
-
 /**
  * Backup = one .zip you save wherever you like (Google Drive, Downloads…) through Android's file picker:
  * manifest.txt, money.db (+ money.db-wal) and settings.txt. Nothing is uploaded by the app itself.
@@ -30,10 +31,10 @@ class BackupManager(
     private val context: Context,
     private val db: AppDatabase,
     private val settings: SettingsRepository,
-) {
+) : Backups {
     private val dbFile get() = context.getDatabasePath(DB_NAME)
 
-    suspend fun backup(target: Uri) = withContext(Dispatchers.IO) {
+    override suspend fun backup(target: FileRef): Unit = withContext(Dispatchers.IO) {
 
         // Fold the write-ahead log into the main file first, so the copy is (nearly) self-contained.
         db.useWriterConnection { connection -> connection.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step() } }
@@ -42,7 +43,7 @@ class BackupManager(
         settings.setLastBackupAt(manifest.createdAt)
         val settingsText = SettingsCodec.encode(settings.exportAll())
 
-        val out = requireNotNull(context.contentResolver.openOutputStream(target, "wt")) { "can't write backup" }
+        val out = requireNotNull(context.contentResolver.openOutputStream(Uri.parse(target.uri), "wt")) { "can't write backup" }
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putEntry(MANIFEST, manifest.encode().toByteArray())
             zip.putEntry(SETTINGS, settingsText.toByteArray())
@@ -59,11 +60,11 @@ class BackupManager(
     }
 
     /** Checks the file and stages it for [applyPendingRestore]. Nothing changes until the app restarts. */
-    suspend fun stageRestore(source: Uri) = withContext(Dispatchers.IO) {
+    override suspend fun stageRestore(source: FileRef): Unit = withContext(Dispatchers.IO) {
         val staging = File(context.cacheDir, "restore-incoming").apply { deleteRecursively(); mkdirs() }
         try {
             var manifest: BackupManifest? = null
-            val input = requireNotNull(context.contentResolver.openInputStream(source)) { "can't read backup" }
+            val input = requireNotNull(context.contentResolver.openInputStream(Uri.parse(source.uri))) { "can't read backup" }
             ZipInputStream(input.buffered()).use { zip ->
                 generateSequence { zip.nextEntry }.forEach { entry ->
                     val name = File(entry.name).name // never trust paths inside the zip
@@ -97,7 +98,7 @@ class BackupManager(
     }
 
     /** Restarts the app so the staged backup is applied before the database opens. */
-    fun restartApp() {
+    override fun restartApp() {
         val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)

@@ -1,5 +1,7 @@
 package com.hiroshi.bonchosu.ui.screens
 
+import com.hiroshi.bonchosu.resources.Res
+import com.hiroshi.bonchosu.resources.*
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,8 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.hiroshi.bonchosu.AppContainer
-import com.hiroshi.bonchosu.R
+import com.hiroshi.bonchosu.AndroidAppContainer
 import com.hiroshi.bonchosu.capture.CaptureApp
 import com.hiroshi.bonchosu.capture.CaptureEntry
 import com.hiroshi.bonchosu.capture.CaptureOutcome
@@ -58,7 +59,7 @@ import com.hiroshi.bonchosu.ui.components.Overline
 import com.hiroshi.bonchosu.ui.components.PrimaryButton
 import com.hiroshi.bonchosu.ui.components.ScreenScaffold
 import com.hiroshi.bonchosu.ui.components.SectionCard
-import com.hiroshi.bonchosu.ui.components.appContainer
+import com.hiroshi.bonchosu.platform.androidContainer
 import com.hiroshi.bonchosu.ui.components.signedAmount
 import com.hiroshi.bonchosu.ui.theme.Brand
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +72,7 @@ sealed interface TestResult {
     data object NotFound : TestResult
 }
 
-class CaptureCheckViewModel(private val c: AppContainer) : ViewModel() {
+class CaptureCheckViewModel(private val c: AndroidAppContainer) : ViewModel() {
     val settings = c.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
     val log = c.captureLog.flow
 
@@ -104,7 +105,7 @@ class CaptureCheckViewModel(private val c: AppContainer) : ViewModel() {
 
 @Composable
 fun CaptureCheckScreen(nav: NavController) {
-    val c = appContainer()
+    val c = androidContainer()
     val context = LocalContext.current
     val vm: CaptureCheckViewModel = viewModel { CaptureCheckViewModel(c) }
     val s by vm.settings.collectAsStateWithLifecycle()
@@ -116,29 +117,29 @@ fun CaptureCheckScreen(nav: NavController) {
     }
     val picked = s.captureApps.orEmpty()
 
-    ScreenScaffold(title = stringResource(R.string.check_title), onBack = { nav.popBackStack() }) { padding ->
+    ScreenScaffold(title = stringResource(Res.string.check_title), onBack = { nav.popBackStack() }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).imePadding(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Text(stringResource(R.string.check_intro), color = Brand.Muted, fontSize = 14.sp) }
+            item { Text(stringResource(Res.string.check_intro), color = Brand.Muted, fontSize = 14.sp) }
 
             // ---------- Status checklist ----------
             item {
                 SectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     StatusRow(
                         ok = s.autoCaptureEnabled,
-                        title = stringResource(if (s.autoCaptureEnabled) R.string.check_on else R.string.check_off),
+                        title = stringResource(if (s.autoCaptureEnabled) Res.string.check_on else Res.string.check_off),
                         detail = null,
-                        action = if (s.autoCaptureEnabled) null else stringResource(R.string.check_turn_on) to { vm.turnOn() },
+                        action = if (s.autoCaptureEnabled) null else stringResource(Res.string.check_turn_on) to { vm.turnOn() },
                     )
                     HorizontalDivider(color = Brand.Border)
                     StatusRow(
                         ok = granted,
-                        title = stringResource(if (granted) R.string.check_access_ok else R.string.check_access_missing),
-                        detail = if (granted) null else stringResource(R.string.setup_restricted_hint),
-                        action = if (granted) null else stringResource(R.string.grant) to {
+                        title = stringResource(if (granted) Res.string.check_access_ok else Res.string.check_access_missing),
+                        detail = if (granted) null else stringResource(Res.string.setup_restricted_hint),
+                        action = if (granted) null else stringResource(Res.string.grant) to {
                             if (!s.autoCaptureEnabled) vm.turnOn()
                             vm.openAccessSettings(context)
                         },
@@ -147,18 +148,18 @@ fun CaptureCheckScreen(nav: NavController) {
                     val connectedAt = log.connectedAt
                     StatusRow(
                         ok = connectedAt != null,
-                        title = stringResource(if (connectedAt != null) R.string.check_listening else R.string.check_not_listening),
-                        detail = connectedAt?.let { stringResource(R.string.check_listening_since, whenLabel(it)) }
-                            ?: stringResource(R.string.check_not_listening_hint),
-                        action = if (granted) stringResource(R.string.check_reconnect) to { vm.reconnect() } else null,
+                        title = stringResource(if (connectedAt != null) Res.string.check_listening else Res.string.check_not_listening),
+                        detail = connectedAt?.let { stringResource(Res.string.check_listening_since, whenLabel(it)) }
+                            ?: stringResource(Res.string.check_not_listening_hint),
+                        action = if (granted) stringResource(Res.string.check_reconnect) to { vm.reconnect() } else null,
                     )
                     HorizontalDivider(color = Brand.Border)
                     StatusRow(
                         ok = picked.isNotEmpty(),
-                        title = if (picked.isEmpty()) stringResource(R.string.check_no_apps)
-                        else stringResource(R.string.capture_apps_n, picked.size),
+                        title = if (picked.isEmpty()) stringResource(Res.string.check_no_apps)
+                        else stringResource(Res.string.capture_apps_n, picked.size),
                         detail = picked.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label },
-                        action = stringResource(R.string.capture_apps_choose) to { nav.navigate(Routes.CAPTURE_APPS) },
+                        action = stringResource(Res.string.capture_apps_choose) to { nav.navigate(Routes.CAPTURE_APPS) },
                     )
                 }
             }
@@ -166,12 +167,12 @@ fun CaptureCheckScreen(nav: NavController) {
             // ---------- What came in ----------
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                    Overline(stringResource(R.string.check_recent), Modifier.weight(1f))
-                    if (log.entries.isNotEmpty()) TextButton(onClick = vm::clearLog) { Text(stringResource(R.string.check_clear)) }
+                    Overline(stringResource(Res.string.check_recent), Modifier.weight(1f))
+                    if (log.entries.isNotEmpty()) TextButton(onClick = vm::clearLog) { Text(stringResource(Res.string.check_clear)) }
                 }
             }
             if (log.entries.isEmpty()) {
-                item { SectionCard { Text(stringResource(R.string.check_recent_empty), color = Brand.Muted, fontSize = 14.sp) } }
+                item { SectionCard { Text(stringResource(Res.string.check_recent_empty), color = Brand.Muted, fontSize = 14.sp) } }
             } else {
                 item {
                     SectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
@@ -186,8 +187,8 @@ fun CaptureCheckScreen(nav: NavController) {
             // ---------- Other apps (to spot a bank app that isn't picked) ----------
             val others = log.otherApps.filter { pkg -> picked.none { it.packageName == pkg } }
             if (others.isNotEmpty()) {
-                item { Overline(stringResource(R.string.check_others), Modifier.padding(top = 8.dp)) }
-                item { Text(stringResource(R.string.check_others_hint), color = Brand.Muted, fontSize = 13.sp) }
+                item { Overline(stringResource(Res.string.check_others), Modifier.padding(top = 8.dp)) }
+                item { Text(stringResource(Res.string.check_others_hint), color = Brand.Muted, fontSize = 13.sp) }
                 item {
                     SectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
                         others.forEachIndexed { i, pkg ->
@@ -198,7 +199,7 @@ fun CaptureCheckScreen(nav: NavController) {
                                     Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                     Text(pkg, color = Brand.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                TextButton(onClick = { vm.addApp(pkg, label) }) { Text(stringResource(R.string.check_add)) }
+                                TextButton(onClick = { vm.addApp(pkg, label) }) { Text(stringResource(Res.string.check_add)) }
                             }
                         }
                     }
@@ -206,7 +207,7 @@ fun CaptureCheckScreen(nav: NavController) {
             }
 
             // ---------- Try a message ----------
-            item { Overline(stringResource(R.string.check_test), Modifier.padding(top = 8.dp)) }
+            item { Overline(stringResource(Res.string.check_test), Modifier.padding(top = 8.dp)) }
             item { TestBox(picked, vm) }
         }
     }
@@ -230,11 +231,11 @@ private fun StatusRow(ok: Boolean, title: String, detail: String?, action: Pair<
 @Composable
 private fun EntryRow(e: CaptureEntry, appName: String) {
     val (label, good) = when (e.outcome) {
-        CaptureOutcome.REVIEW -> stringResource(R.string.outcome_review) to true
-        CaptureOutcome.SAVED -> stringResource(R.string.outcome_saved) to true
-        CaptureOutcome.DUPLICATE -> stringResource(R.string.outcome_duplicate) to true
-        CaptureOutcome.NOT_A_PAYMENT -> stringResource(R.string.outcome_not_payment) to false
-        CaptureOutcome.OFF -> stringResource(R.string.outcome_off) to false
+        CaptureOutcome.REVIEW -> stringResource(Res.string.outcome_review) to true
+        CaptureOutcome.SAVED -> stringResource(Res.string.outcome_saved) to true
+        CaptureOutcome.DUPLICATE -> stringResource(Res.string.outcome_duplicate) to true
+        CaptureOutcome.NOT_A_PAYMENT -> stringResource(Res.string.outcome_not_payment) to false
+        CaptureOutcome.OFF -> stringResource(Res.string.outcome_off) to false
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,12 +266,12 @@ private fun TestBox(picked: List<CaptureApp>, vm: CaptureCheckViewModel) {
     var title by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf<TestResult?>(null) }
-    val anyBank = stringResource(R.string.check_test_any)
+    val anyBank = stringResource(Res.string.check_test_any)
 
     SectionCard {
-        Text(stringResource(R.string.check_test_hint), color = Brand.Muted, fontSize = 13.sp)
+        Text(stringResource(Res.string.check_test_hint), color = Brand.Muted, fontSize = 13.sp)
         DropdownField<CaptureApp?>(
-            label = stringResource(R.string.check_test_app),
+            label = stringResource(Res.string.check_test_app),
             options = listOf(null) + picked,
             selected = app,
             optionLabel = { it?.label ?: anyBank },
@@ -279,22 +280,22 @@ private fun TestBox(picked: List<CaptureApp>, vm: CaptureCheckViewModel) {
         )
         OutlinedTextField(
             value = title, onValueChange = { title = it; result = null }, singleLine = true,
-            label = { Text(stringResource(R.string.check_test_title)) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(Res.string.check_test_title)) }, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = text, onValueChange = { text = it; result = null }, minLines = 2,
-            label = { Text(stringResource(R.string.check_test_text)) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(Res.string.check_test_text)) }, modifier = Modifier.fillMaxWidth(),
         )
-        PrimaryButton(stringResource(R.string.check_test_run), onClick = { result = vm.test(app, title, text) }, enabled = (title + text).isNotBlank())
+        PrimaryButton(stringResource(Res.string.check_test_run), onClick = { result = vm.test(app, title, text) }, enabled = (title + text).isNotBlank())
         when (val r = result) {
             is TestResult.Found -> {
                 val p = r.capture
                 Surface(color = Brand.AccentSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.check_test_found), color = Brand.OnAccentSoft, fontWeight = FontWeight.Bold)
+                        Text(stringResource(Res.string.check_test_found), color = Brand.OnAccentSoft, fontWeight = FontWeight.Bold)
                         Text(
                             signedAmount(p.type, p.amount) + " · " +
-                                stringResource(if (p.type == TxType.INCOME) R.string.type_income else R.string.type_expense) +
+                                stringResource(if (p.type == TxType.INCOME) Res.string.type_income else Res.string.type_expense) +
                                 (p.merchant?.let { " · $it" } ?: ""),
                             color = Brand.OnAccentSoft,
                         )
@@ -302,7 +303,7 @@ private fun TestBox(picked: List<CaptureApp>, vm: CaptureCheckViewModel) {
                 }
             }
             TestResult.NotFound -> Surface(color = Brand.AmberSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.check_test_not_found), color = Brand.AmberInk, modifier = Modifier.padding(14.dp))
+                Text(stringResource(Res.string.check_test_not_found), color = Brand.AmberInk, modifier = Modifier.padding(14.dp))
             }
             null -> Unit
         }
