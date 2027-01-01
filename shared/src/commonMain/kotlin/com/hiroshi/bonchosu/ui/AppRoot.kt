@@ -50,7 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.savedstate.read
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -71,9 +74,6 @@ import com.hiroshi.bonchosu.ui.screens.BillEditScreen
 import com.hiroshi.bonchosu.ui.screens.BillsScreen
 import com.hiroshi.bonchosu.ui.screens.BudgetEditScreen
 import com.hiroshi.bonchosu.ui.screens.BudgetsScreen
-import com.hiroshi.bonchosu.ui.screens.CaptureAppsScreen
-import com.hiroshi.bonchosu.ui.screens.CaptureCheckScreen
-import com.hiroshi.bonchosu.ui.screens.CaptureSetupScreen
 import com.hiroshi.bonchosu.ui.screens.CategoriesScreen
 import com.hiroshi.bonchosu.ui.screens.CategoryEditScreen
 import com.hiroshi.bonchosu.ui.screens.HomeCustomizeScreen
@@ -90,13 +90,14 @@ import com.hiroshi.bonchosu.ui.screens.WalletEditScreen
 import com.hiroshi.bonchosu.ui.screens.WalletsScreen
 import com.hiroshi.bonchosu.ui.theme.Brand
 
-
-
 private val idArg = navArgument("id") { type = NavType.LongType; defaultValue = 0L }
 private val typeArg = navArgument("type") { type = NavType.StringType; defaultValue = "" }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(
+    /** Screens only one platform has (Android: notification capture). */
+    platformScreens: NavGraphBuilder.(NavHostController) -> Unit = {},
+) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -116,6 +117,7 @@ fun AppRoot() {
             popEnterTransition = Motion.popEnter(Routes.TX_EDIT),
             popExitTransition = Motion.popExit(Routes.TX_EDIT),
         ) {
+            platformScreens(nav)
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.ACTIVITY) { ActivityScreen(nav) }
             composable(Routes.BUDGETS) { BudgetsScreen(nav) }
@@ -125,39 +127,40 @@ fun AppRoot() {
             composable(Routes.WALLETS) { WalletsScreen(nav) }
             composable(Routes.CATEGORIES) { CategoriesScreen(nav) }
             composable(Routes.RECURRING) { RecurringScreen(nav) }
-            composable(Routes.CAPTURE_SETUP) { CaptureSetupScreen(nav) }
             composable(Routes.STATEMENT_IMPORT) { StatementImportScreen(nav) }
             composable(Routes.HOME_CUSTOMIZE) { HomeCustomizeScreen(nav) }
-            composable(Routes.CAPTURE_APPS) { CaptureAppsScreen(nav) }
             composable(Routes.BACKUP) { BackupScreen(nav) }
             composable(Routes.RECEIPT_SCAN) { StatementImportScreen(nav, receipts = true) }
             composable(Routes.KEYWORD_RULES) { KeywordRulesScreen(nav) }
             composable(Routes.APPEARANCE) { AppearanceScreen(nav) }
             composable(Routes.AUTO_CAPTURE) { AutoCaptureScreen(nav) }
             composable(Routes.TOOLS) { ToolsScreen(nav) }
-            composable(Routes.CAPTURE_CHECK) { CaptureCheckScreen(nav) }
             composable(Routes.EXCEL) { ExcelScreen(nav) }
             composable(Routes.AI_SETTINGS) { AiSettingsScreen(nav) }
             composable(Routes.INSIGHTS) { InsightsScreen(nav) }
             composable(Routes.MERCHANT_RULES) { MerchantRulesScreen(nav) }
             composable(Routes.BILLS) { BillsScreen(nav) }
             composable(Routes.BILL_NEW) { BillEditScreen(nav) }
-            composable(Routes.BILL_DETAIL, listOf(idArg)) { BillDetailScreen(nav, it.arguments?.getLong("id") ?: 0L) }
+            composable(Routes.BILL_DETAIL, listOf(idArg)) { BillDetailScreen(nav, it.long("id")) }
 
             composable(Routes.TX_EDIT, listOf(idArg, typeArg)) {
-                TransactionEditScreen(nav, it.arguments?.getLong("id") ?: 0L, it.arguments?.getString("type").orEmpty())
+                TransactionEditScreen(nav, it.long("id"), it.string("type"))
             }
             composable(Routes.WALLET_EDIT, listOf(idArg)) {
-                WalletEditScreen(nav, it.arguments?.getLong("id") ?: 0L)
+                WalletEditScreen(nav, it.long("id"))
             }
             composable(Routes.CATEGORY_EDIT, listOf(idArg, typeArg)) {
-                CategoryEditScreen(nav, it.arguments?.getLong("id") ?: 0L, it.arguments?.getString("type").orEmpty())
+                CategoryEditScreen(nav, it.long("id"), it.string("type"))
             }
-            composable(Routes.BUDGET_EDIT, listOf(idArg)) { BudgetEditScreen(nav, it.arguments?.getLong("id") ?: 0L) }
-            composable(Routes.RECURRING_EDIT, listOf(idArg)) { RecurringEditScreen(nav, it.arguments?.getLong("id") ?: 0L) }
+            composable(Routes.BUDGET_EDIT, listOf(idArg)) { BudgetEditScreen(nav, it.long("id")) }
+            composable(Routes.RECURRING_EDIT, listOf(idArg)) { RecurringEditScreen(nav, it.long("id")) }
         }
     }
 }
+
+private fun NavBackStackEntry.long(key: String): Long = arguments?.read { getLongOrNull(key) } ?: 0L
+
+private fun NavBackStackEntry.string(key: String): String = arguments?.read { getStringOrNull(key) }.orEmpty()
 
 private data class Tab(val route: String, val label: StringResource, val icon: ImageVector)
 

@@ -5,6 +5,11 @@ import com.hiroshi.bonchosu.platform.LocalPlatform
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import androidx.navigation.compose.composable
+import com.hiroshi.bonchosu.ui.Routes
+import com.hiroshi.bonchosu.ui.screens.CaptureAppsScreen
+import com.hiroshi.bonchosu.ui.screens.CaptureCheckScreen
+import com.hiroshi.bonchosu.ui.screens.CaptureSetupScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,11 +22,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
-import com.hiroshi.bonchosu.data.settings.AppSettings
 import com.hiroshi.bonchosu.ui.AppRoot
 import com.hiroshi.bonchosu.ui.theme.Brand
 import com.hiroshi.bonchosu.ui.theme.BonchosuTheme
-import com.hiroshi.bonchosu.ui.theme.ThemeSpec
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
@@ -52,11 +55,14 @@ class MainActivity : AppCompatActivity() {
                     window.setBackgroundDrawable(ColorDrawable(brand.Bg.toArgb()))
                 }
                 CompositionLocalProvider(LocalAppContainer provides (application as BonchosuApplication).container, LocalPlatform provides rememberAndroidPlatform()) {
-                    AppRoot()
+                    AppRoot { nav ->
+                        composable(Routes.CAPTURE_SETUP) { CaptureSetupScreen(nav) }
+                        composable(Routes.CAPTURE_APPS) { CaptureAppsScreen(nav) }
+                        composable(Routes.CAPTURE_CHECK) { CaptureCheckScreen(nav) }
+                    }
                 }
             }
         }
     }
 }
 
-fun AppSettings.themeSpec() = ThemeSpec(mode = theme, amoled = amoled, accent = accent, dynamic = dynamicColor, scale = uiSize.scale)
