@@ -1,5 +1,6 @@
 package com.hiroshi.bonchosu.core
 
+import com.hiroshi.bonchosu.core.dates.*
 import com.hiroshi.bonchosu.data.db.BudgetPeriod
 import com.hiroshi.bonchosu.data.db.TransactionRow
 import com.hiroshi.bonchosu.data.db.TxSource
@@ -7,7 +8,7 @@ import com.hiroshi.bonchosu.data.db.TxStatus
 import com.hiroshi.bonchosu.data.db.TxType
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 class MoneyFlowTest {
 

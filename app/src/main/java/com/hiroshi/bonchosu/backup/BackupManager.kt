@@ -4,7 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.hiroshi.bonchosu.Backups
+import com.hiroshi.bonchosu.RestoreException
+import com.hiroshi.bonchosu.platform.FileRef
 import com.hiroshi.bonchosu.data.db.AppDatabase
+import com.hiroshi.bonchosu.data.db.withTransaction
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
 import com.hiroshi.bonchosu.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -13,8 +19,6 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-
-class RestoreException(val problem: RestoreProblem) : Exception(problem.name)
 
 /**
  * Backup = one .zip you save wherever you like (Google Drive, Downloads…) through Android's file picker:
@@ -27,39 +31,40 @@ class BackupManager(
     private val context: Context,
     private val db: AppDatabase,
     private val settings: SettingsRepository,
-) {
+) : Backups {
     private val dbFile get() = context.getDatabasePath(DB_NAME)
 
-    suspend fun backup(target: Uri) = withContext(Dispatchers.IO) {
-        val sqlite = db.openHelper.writableDatabase
+    override suspend fun backup(target: FileRef): Unit = withContext(Dispatchers.IO) {
+
         // Fold the write-ahead log into the main file first, so the copy is (nearly) self-contained.
-        sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-        val manifest = BackupManifest(BackupManifest.FORMAT, sqlite.version, System.currentTimeMillis())
+        db.useWriterConnection { connection -> connection.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step() } }
+        val manifest = BackupManifest(BackupManifest.FORMAT, databaseVersion(), System.currentTimeMillis())
         // Stored before exporting, so a restored copy still knows when it was backed up.
         settings.setLastBackupAt(manifest.createdAt)
         val settingsText = SettingsCodec.encode(settings.exportAll())
 
-        val out = requireNotNull(context.contentResolver.openOutputStream(target, "wt")) { "can't write backup" }
+        val out = requireNotNull(context.contentResolver.openOutputStream(Uri.parse(target.uri), "wt")) { "can't write backup" }
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putEntry(MANIFEST, manifest.encode().toByteArray())
             zip.putEntry(SETTINGS, settingsText.toByteArray())
             // Holding a write transaction blocks other writers while the db and its log are copied as a pair.
-            sqlite.beginTransaction()
-            try {
+            db.withTransaction {
                 zip.putEntry(DB_NAME, dbFile)
                 File(dbFile.path + "-wal").takeIf { it.exists() && it.length() > 0 }?.let { zip.putEntry("$DB_NAME-wal", it) }
-            } finally {
-                sqlite.endTransaction()
             }
         }
     }
 
+    private suspend fun databaseVersion(): Int = db.useReaderConnection { connection ->
+        connection.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0).toInt() }
+    }
+
     /** Checks the file and stages it for [applyPendingRestore]. Nothing changes until the app restarts. */
-    suspend fun stageRestore(source: Uri) = withContext(Dispatchers.IO) {
+    override suspend fun stageRestore(source: FileRef): Unit = withContext(Dispatchers.IO) {
         val staging = File(context.cacheDir, "restore-incoming").apply { deleteRecursively(); mkdirs() }
         try {
             var manifest: BackupManifest? = null
-            val input = requireNotNull(context.contentResolver.openInputStream(source)) { "can't read backup" }
+            val input = requireNotNull(context.contentResolver.openInputStream(Uri.parse(source.uri))) { "can't read backup" }
             ZipInputStream(input.buffered()).use { zip ->
                 generateSequence { zip.nextEntry }.forEach { entry ->
                     val name = File(entry.name).name // never trust paths inside the zip
@@ -69,7 +74,7 @@ class BackupManager(
                     }
                 }
             }
-            val appVersion = db.openHelper.readableDatabase.version
+            val appVersion = databaseVersion()
             BackupRules.check(manifest, appVersion)?.let { throw RestoreException(it) }
             val staged = File(staging, DB_NAME)
             if (!staged.exists()) throw RestoreException(RestoreProblem.NOT_A_BACKUP)
@@ -93,7 +98,7 @@ class BackupManager(
     }
 
     /** Restarts the app so the staged backup is applied before the database opens. */
-    fun restartApp() {
+    override fun restartApp() {
         val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 
 class BonchosuApplication : Application() {
 
-    lateinit var container: AppContainer
+    lateinit var container: AndroidAppContainer
         private set
 
     /** App-lifetime scope for fire-and-forget work. */
@@ -26,7 +26,7 @@ class BonchosuApplication : Application() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        container = AndroidAppContainer(this, appScope)
         // Before anything opens the database: swap in a backup chosen on the Backup & restore screen.
         BackupManager.applyPendingRestore(this, container.settings)
         RecurringWorker.schedule(this)

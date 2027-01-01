@@ -2,6 +2,9 @@ package com.hiroshi.bonchosu.statement
 
 import android.content.Context
 import android.net.Uri
+import com.hiroshi.bonchosu.PasswordRequiredException
+import com.hiroshi.bonchosu.StatementSource
+import com.hiroshi.bonchosu.platform.FileRef
 import com.google.mlkit.vision.common.InputImage
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -11,17 +14,15 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The PDF is locked: ask for the password (many banks protect e-statements) and call again. */
-class PasswordRequiredException : Exception()
-
 /**
  * Turns a PDF or image into text lines, entirely on the device.
  * Real PDFs give their text directly (exact digits); screenshots and scanned PDFs go through OCR.
  * Nothing is stored here, including the password.
  */
-class StatementReader(private val context: Context, private val ocr: OcrReader) {
+class StatementReader(private val context: Context, private val ocr: OcrReader) : StatementSource {
 
-    suspend fun readLines(uri: Uri, password: String?): List<String> = withContext(Dispatchers.IO) {
+    override suspend fun readLines(file: FileRef, password: String?): List<String> = withContext(Dispatchers.IO) {
+        val uri = Uri.parse(file.uri)
         if (context.contentResolver.getType(uri) == "application/pdf") readPdf(uri, password) else ocr.readImage(uri)
     }
 
